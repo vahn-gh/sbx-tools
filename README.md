@@ -42,11 +42,12 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## Usage
 
-### 1. Start sing-box with `sbx`
+### 1. Start or stop sing-box with `sbx`
 
 ```sh
 sbx start 'https://SUBSCRIPTION/plain/config/'
 sbx start ./servers.txt --country none  # no country GeoIP rule set needed
+sbx stop
 ```
 
 The subscription can be a URL or a local file, plain or base64-encoded, one share link per line. Unsupported links are skipped with a `skip:` note on stderr.
@@ -54,6 +55,8 @@ The subscription can be a URL or a local file, plain or base64-encoded, one shar
 `sbx start` generates and validates a TUN config before using `sudo` to replace the service config and restart sing-box. On Linux it uses the package's `sing-box.service` and `/etc/sing-box/config.json`; on macOS it uses `sudo brew services restart sing-box` and `$(brew --prefix)/etc/sing-box/config.json`. Homebrew registers the root service to start at boot; the Linux command does not change whether the service is enabled at boot.
 
 Stop any manually launched instance or user-level Homebrew service first, since it can already be using the same ports. `sbx start` accepts `--country`, `--include`, and `--exclude` as described below.
+
+`sbx stop` stops the managed service without removing its config. On macOS it also unregisters the root service from startup; on Linux it leaves boot enablement unchanged.
 
 ### 2. Generate and run manually (optional)
 

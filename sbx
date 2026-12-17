@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # sbx start <subscription> [--country CC] [--include REGEX] [--exclude REGEX] - generate a TUN config and start sing-box
+# sbx stop          - stop the managed sing-box service
 # sbx ls [--country CC] [--protocol NAME] [--retries N] - test matching servers, sorted by latency
 # sbx use <name>    - switch to server (substring match), "auto" = fastest
 # sbx now           - show current server
@@ -16,6 +17,23 @@ CURL_MAX="${CURL_MAX:-$(( DELAY_TIMEOUT_MS / 1000 + 2 ))}"  # seconds curl waits
 
 log() {
   echo "$@" >&2
+}
+
+sing_box_service() {
+  local platform="$1" action="$2" brew
+  case "$platform" in
+    Linux)
+      sudo systemctl "$action" sing-box.service
+      ;;
+    Darwin)
+      brew=$(command -v brew) || { log "Error: Homebrew is required to manage sing-box on macOS"; return 1; }
+      sudo "$brew" services "$action" sing-box
+      ;;
+    *)
+      log "Error: managing sing-box requires Linux with systemd or macOS with Homebrew"
+      return 1
+      ;;
+  esac
 }
 
 start_sing_box() {
@@ -49,21 +67,19 @@ start_sing_box() {
     esac
   done
 
-  local script prefix config_path sing_box generated
-  local restart
-  case "$(uname -s)" in
+  local platform script prefix config_path sing_box generated
+  platform=$(uname -s)
+  case "$platform" in
     Linux)
       systemctl cat sing-box.service >/dev/null
       config_path=/etc/sing-box/config.json
       sing_box=sing-box
-      restart=(systemctl restart sing-box.service)
       ;;
     Darwin)
       prefix=$(brew --prefix)
       config_path="$prefix/etc/sing-box/config.json"
       sing_box="$prefix/opt/sing-box/bin/sing-box"
       generator_args+=(--cache "$prefix/var/lib/sing-box/cache.db")
-      restart=("$(command -v brew)" services restart sing-box)
       ;;
     *)
       log "Error: sbx start requires Linux with systemd or macOS with Homebrew"
@@ -86,7 +102,7 @@ start_sing_box() {
     tee "$1" >/dev/null
   ' sh "$config_path"
 
-  sudo "${restart[@]}"
+  sing_box_service "$platform" restart
 }
 
 enc() {
@@ -154,6 +170,14 @@ case "${1:-}" in
   start)
     shift
     start_sing_box "$@"
+    ;;
+
+  stop)
+    if [[ $# -ne 1 ]]; then
+      log "Usage: sbx stop"
+      exit 1
+    fi
+    sing_box_service "$(uname -s)" stop
     ;;
 
   ls)
@@ -268,6 +292,6 @@ case "${1:-}" in
     ;;
 
   *)
-    sed -n '2,6p' "$0"
+    sed -n '2,7p' "$0"
     ;;
 esac
