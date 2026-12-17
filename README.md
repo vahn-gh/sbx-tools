@@ -90,12 +90,16 @@ sing-box run -c config.json
 ```sh
 sbx ls           # test all servers in parallel, sorted by latency
 sbx ls --retries 2  # retry failed servers up to two more times
+sbx ls --protocol hysteria  # test only Hysteria/Hysteria2 servers
+sbx ls --country PL --protocol hysteria2  # test only Polish-labeled Hysteria2 servers
 sbx use <name>   # switch server: exact name first, then substring match
 sbx use auto     # go back to automatic selection (fastest server)
 sbx now          # show the current server (and what "auto" picked)
 ```
 
 `sbx ls` writes progress to stderr and the sorted table to stdout, so `sbx ls 2>/dev/null | head` gives just the top results. By default, each server is tested once; `--retries N` adds up to N passes over servers that still fail.
+
+`--country CC` matches a two-letter code or its flag emoji in the server label (e.g. `PL / Warsaw` or `🇵🇱 Warsaw`); it does not look up the server IP's location. `--protocol NAME` matches the Clash API type or the protocol prefix added by `sb-gen`. Both filters are case-insensitive, and when combined a server must match both. `hy2` is an alias for `hysteria2`.
 
 Environment variables:
 

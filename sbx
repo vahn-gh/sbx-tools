@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sbx ls [--retries N] - test all servers, sorted by latency; retry dead servers N times (default: 0)
+# sbx ls [--country CC] [--protocol NAME] [--retries N] - test matching servers, sorted by latency
 # sbx use <name>    - switch to server (substring match), "auto" = fastest
 # sbx now           - show current server
 # env: JOBS=16 DELAY_TIMEOUT_MS=15000
@@ -32,10 +32,21 @@ names() {
 
 # real servers only: skip sub-groups, direct, reject, etc.
 server_names() {
-  api "${API}/proxies" | jq -r --arg g "$GROUP" '
+  api "${API}/proxies" | jq -r --arg g "$GROUP" --arg country "$1" --arg protocol "$2" '
+    ($country | ascii_downcase) as $cc
+    | ($cc | explode | map(. + 127365) | implode) as $flag
+    | ($protocol | ascii_downcase | if . == "hy2" then "hysteria2" else . end) as $proto
+    | def protocol_matches:
+        ascii_downcase
+        | . == $proto or ($proto == "hysteria" and . == "hysteria2");
     .proxies as $p
     | $p[$g].all[]
-    | select(($p[.].type // "") | test("selector|urltest|fallback|loadbalance|direct|reject|block|dns"; "i") | not)'
+    | ($p[.].type // "") as $type
+    | select($type | test("selector|urltest|fallback|loadbalance|direct|reject|block|dns"; "i") | not)
+    | select($proto == "" or ($type | protocol_matches)
+        or (split(" | ") | select(length > 1) | .[0] | protocol_matches))
+    | select($cc == "" or contains($flag)
+        or (ascii_downcase | test("(^|[^a-z0-9])" + $cc + "([^a-z0-9]|$)")))'
 }
 
 # test one server: log progress to stderr, print "<delay_ms or dead><TAB><name>" to stdout
@@ -65,28 +76,44 @@ case "${1:-}" in
   ls)
     shift
     retries=0
-    case "${1:-}" in
-      --retries)
-        retries="${2:-}"
-        shift $(( $# > 1 ? 2 : 1 ))
-        ;;
-      --retries=*)
-        retries="${1#*=}"
-        shift
-        ;;
-    esac
-    if [[ $# -ne 0 || ! "$retries" =~ ^(0|[1-9][0-9]*)$ ]]; then
-      log "Usage: sbx ls [--retries N] (N must be a non-negative integer)"
-      exit 1
-    fi
+    country=""
+    protocol=""
+    while [[ $# -gt 0 ]]; do
+      option="${1%%=*}"
+      if [[ "$1" == *=* ]]; then
+        value="${1#*=}"
+      else
+        value="${2:-}"
+        [[ $# -gt 1 ]] && shift
+      fi
+      shift
+      case "$option" in
+        --country)
+          [[ "$value" =~ ^[A-Za-z]{2}$ ]] || { log "Error: --country requires a two-letter code"; exit 1; }
+          country="$value"
+          ;;
+        --protocol)
+          [[ "$value" =~ ^[A-Za-z0-9]+$ ]] || { log "Error: --protocol requires a protocol name"; exit 1; }
+          protocol="$value"
+          ;;
+        --retries)
+          [[ "$value" =~ ^(0|[1-9][0-9]*)$ ]] || { log "Error: --retries requires a non-negative integer"; exit 1; }
+          retries="$value"
+          ;;
+        *)
+          log "Usage: sbx ls [--country CC] [--protocol NAME] [--retries N]"
+          exit 1
+          ;;
+      esac
+    done
 
     log "Start: fetching server list from ${API}"
-    list=$(server_names) || { log "Error: cannot reach API at ${API}"; exit 1; }
-    total=$(printf '%s\n' "$list" | grep -c . || true)
-    if [[ "$total" -eq 0 ]]; then
-      log "Error: no servers found in group '${GROUP}'"
+    list=$(server_names "$country" "$protocol") || { log "Error: cannot reach API at ${API}"; exit 1; }
+    if [[ -z "$list" ]]; then
+      log "Error: no matching servers in group '${GROUP}'"
       exit 1
     fi
+    total=$(printf '%s\n' "$list" | grep -c .)
     log "Start: testing ${total} servers (${JOBS} at a time, ${CURL_MAX}s max each)"
 
     SECONDS=0
