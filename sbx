@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# sbx ls            - test all servers, sorted by latency
+# sbx ls [--retries N] - test all servers, sorted by latency; retry dead servers N times (default: 0)
 # sbx use <name>    - switch to server (substring match), "auto" = fastest
 # sbx now           - show current server
-# env: JOBS=16 DELAY_TIMEOUT_MS=15000 RETRIES=1 (re-test dead servers N more times)
+# env: JOBS=16 DELAY_TIMEOUT_MS=15000
 
 set -euo pipefail
 
@@ -12,7 +12,6 @@ TEST_URL="https://www.gstatic.com/generate_204"
 JOBS="${JOBS:-16}"                                # servers tested in parallel
 DELAY_TIMEOUT_MS="${DELAY_TIMEOUT_MS:-15000}"     # per-server test timeout (sent to the API)
 CURL_MAX="${CURL_MAX:-$(( DELAY_TIMEOUT_MS / 1000 + 2 ))}"  # seconds curl waits for one test
-RETRIES="${RETRIES:-1}"                           # extra passes over servers that came back dead
 
 log() {
   echo "$@" >&2
@@ -64,6 +63,23 @@ probe_all() {
 
 case "${1:-}" in
   ls)
+    shift
+    retries=0
+    case "${1:-}" in
+      --retries)
+        retries="${2:-}"
+        shift $(( $# > 1 ? 2 : 1 ))
+        ;;
+      --retries=*)
+        retries="${1#*=}"
+        shift
+        ;;
+    esac
+    if [[ $# -ne 0 || ! "$retries" =~ ^(0|[1-9][0-9]*)$ ]]; then
+      log "Usage: sbx ls [--retries N] (N must be a non-negative integer)"
+      exit 1
+    fi
+
     log "Start: fetching server list from ${API}"
     list=$(server_names) || { log "Error: cannot reach API at ${API}"; exit 1; }
     total=$(printf '%s\n' "$list" | grep -c . || true)
@@ -71,18 +87,18 @@ case "${1:-}" in
       log "Error: no servers found in group '${GROUP}'"
       exit 1
     fi
-    log "Start: testing ${total} servers (${JOBS} at a time, ${CURL_MAX}s max each, ${RETRIES} retry pass(es) for dead)"
+    log "Start: testing ${total} servers (${JOBS} at a time, ${CURL_MAX}s max each)"
 
     SECONDS=0
     results=$(probe_all "$list")
 
-    for (( r = 1; r <= RETRIES; r++ )); do
+    for (( r = 0; r < retries; r++ )); do
       dead_list=$(printf '%s\n' "$results" | awk -F'\t' '$1 == "dead" { print $2 }')
       [[ -z "$dead_list" ]] && break
       log ""
-      log "Retry ${r}/${RETRIES}: re-testing $(printf '%s\n' "$dead_list" | grep -c .) dead servers"
+      log "Retry $(( r + 1 ))/${retries}: re-testing $(printf '%s\n' "$dead_list" | grep -c .) dead servers"
       retried=$(probe_all "$dead_list")
-      results=$({ printf '%s\n' "$results" | awk -F'\t' '$1 != "dead"'; printf '%s\n' "$retried"; } | grep . || true)
+      results=$(printf '%s\n' "$results" | awk -F'\t' '$1 != "dead"'; printf '%s\n' "$retried")
     done
 
     alive=$(printf '%s\n' "$results" | grep -vc '^dead' || true)

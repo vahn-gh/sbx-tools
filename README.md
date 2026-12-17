@@ -89,12 +89,13 @@ sing-box run -c config.json
 
 ```sh
 sbx ls           # test all servers in parallel, sorted by latency
+sbx ls --retries 2  # retry failed servers up to two more times
 sbx use <name>   # switch server: exact name first, then substring match
 sbx use auto     # go back to automatic selection (fastest server)
 sbx now          # show the current server (and what "auto" picked)
 ```
 
-`sbx ls` writes progress to stderr and the sorted table to stdout, so `sbx ls 2>/dev/null | head` gives just the top results.
+`sbx ls` writes progress to stderr and the sorted table to stdout, so `sbx ls 2>/dev/null | head` gives just the top results. By default, each server is tested once; `--retries N` adds up to N passes over servers that still fail.
 
 Environment variables:
 
@@ -104,10 +105,9 @@ Environment variables:
 | `JOBS`             | `16`                    | servers tested in parallel                 |
 | `DELAY_TIMEOUT_MS` | `15000`                 | per-server test timeout                    |
 | `CURL_MAX`         | timeout + 2s            | seconds curl waits for one test            |
-| `RETRIES`          | `1`                     | extra passes over servers that came back dead |
 
 ```sh
-JOBS=32 DELAY_TIMEOUT_MS=5000 RETRIES=0 sbx ls
+JOBS=32 DELAY_TIMEOUT_MS=5000 sbx ls --retries 2
 ```
 
 ## What the generated config does
