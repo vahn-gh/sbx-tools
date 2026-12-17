@@ -1,43 +1,85 @@
 #!/usr/bin/env bash
-# sbx start <subscription> [--country CC] [--include REGEX] [--exclude REGEX] - generate a TUN config and start sing-box
-# sbx stop          - stop the managed sing-box service
+# sbx start <subscription> [--core xray|sing-box] [--mode tun|proxy] [--country CC] [--include REGEX] [--exclude REGEX]
+# sbx stop [--core xray|sing-box] - stop the managed service (default: xray)
 # sbx ls [--country CC] [--protocol NAME] [--retries N] - test matching servers, sorted by latency
-# sbx use <name>    - switch to server (substring match), "auto" = fastest
-# sbx now           - show current server
-# env: JOBS=16 DELAY_TIMEOUT_MS=15000
+# sbx use <name>    - switch by name or use "auto" for automatic selection
+# sbx now           - show the current server
+# Any command accepts --core xray|sing-box (overrides SBX_CORE; default: xray)
+# env: SBX_CORE=xray JOBS=16 DELAY_TIMEOUT_MS=15000
 
 set -euo pipefail
 
+CORE="${SBX_CORE:-xray}"
 API="${SBX_API:-http://127.0.0.1:9090}"
+XRAY_API="${SBX_XRAY_API:-127.0.0.1:9091}"
+XRAY_LINUX_CONFIG=/usr/local/etc/xray/config.json
 GROUP="proxy"
 TEST_URL="https://www.gstatic.com/generate_204"
 JOBS="${JOBS:-16}"                                # servers tested in parallel
 DELAY_TIMEOUT_MS="${DELAY_TIMEOUT_MS:-15000}"     # per-server test timeout (sent to the API)
 CURL_MAX="${CURL_MAX:-$(( DELAY_TIMEOUT_MS / 1000 + 2 ))}"  # seconds curl waits for one test
 
-log() {
-  echo "$@" >&2
+color_enabled() {
+  [[ -z "${NO_COLOR:-}" ]] || return 1
+  case "${SBX_COLOR:-auto}" in
+    always) return 0 ;;
+    never) return 1 ;;
+    *) [[ "${TERM:-}" != dumb && -t "$1" ]] ;;
+  esac
 }
 
-sing_box_service() {
-  local platform="$1" action="$2" brew
+log() {
+  local color
+  case "$1" in
+    '') printf '\n' >&2; return ;;
+    Error:*|'  [ dead   ]'*) color=31 ;;
+    Warning:*|Retry\ *) color=33 ;;
+    Finish:*|'  ['*) color=32 ;;
+    *) color=36 ;;
+  esac
+  if color_enabled 2; then
+    printf '\033[1;%sm[sbx]\033[0m %s\n' "$color" "$1" >&2
+  else
+    printf '[sbx] %s\n' "$1" >&2
+  fi
+}
+
+selection() {
+  if color_enabled 1; then
+    printf '\033[1;32m%s\033[0m\n' "$1"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+proxy_service() {
+  local platform="$1" action="$2" core="$3" brew
   case "$platform" in
     Linux)
-      sudo systemctl "$action" sing-box.service
+      sudo systemctl "$action" "$core.service"
       ;;
     Darwin)
-      brew=$(command -v brew) || { log "Error: Homebrew is required to manage sing-box on macOS"; return 1; }
-      sudo "$brew" services "$action" sing-box
+      brew=$(command -v brew) || { log "Error: Homebrew is required to manage $core on macOS"; return 1; }
+      sudo "$brew" services "$action" "$core"
       ;;
     *)
-      log "Error: managing sing-box requires Linux with systemd or macOS with Homebrew"
+      log "Error: managing $core requires Linux with systemd or macOS with Homebrew"
       return 1
       ;;
   esac
 }
 
-start_sing_box() {
-  local usage="Usage: sbx start <subscription> [--country CC] [--include REGEX] [--exclude REGEX]"
+check_core() {
+  case "$1" in
+    xray|sing-box) ;;
+    *) log "Error: --core must be xray or sing-box"; return 1 ;;
+  esac
+}
+
+start_proxy() {
+  local core="$1"
+  shift
+  local usage="Usage: sbx start <subscription> [--core xray|sing-box] [--mode tun|proxy] [--country CC] [--include REGEX] [--exclude REGEX]"
   if [[ -z "${1:-}" || "$1" == -* ]]; then
     log "$usage"
     return 1
@@ -45,9 +87,21 @@ start_sing_box() {
   local subscription="$1"
   shift
 
-  local generator_args=(--mode tun)
+  local mode=tun generator_args=(--core "$core")
   while [[ $# -gt 0 ]]; do
     case "$1" in
+      --mode)
+        if [[ $# -lt 2 ]]; then
+          log "Error: --mode requires tun or proxy"
+          return 1
+        fi
+        mode="$2"
+        shift 2
+        ;;
+      --mode=*)
+        mode="${1#*=}"
+        shift
+        ;;
       --country|--include|--exclude)
         if [[ $# -lt 2 ]]; then
           log "Error: $1 requires a value"
@@ -67,19 +121,39 @@ start_sing_box() {
     esac
   done
 
-  local platform script prefix config_path sing_box generated
+  local platform script prefix config_path engine generated service_user=root
+  local validate=(run -test -format json -c /dev/stdin)
+  if [[ "$mode" != tun && "$mode" != proxy ]]; then
+    log "Error: --mode requires tun or proxy"
+    return 1
+  fi
+  if [[ "$core" == sing-box ]]; then
+    validate=(check -c /dev/stdin)
+    if [[ "$mode" == proxy ]]; then
+      generator_args+=(--no-system-proxy)
+    fi
+  fi
   platform=$(uname -s)
   case "$platform" in
     Linux)
-      systemctl cat sing-box.service >/dev/null
-      config_path=/etc/sing-box/config.json
-      sing_box=sing-box
+      systemctl cat "$core.service" >/dev/null
+      engine="$core"
+      if [[ "$core" == xray ]]; then
+        config_path="$XRAY_LINUX_CONFIG"
+        service_user=$(systemctl show -p User --value xray.service)
+        service_user="${service_user:-root}"
+      else
+        config_path=/etc/sing-box/config.json
+        generator_args+=(--cache /etc/sing-box/cache.db)
+      fi
       ;;
     Darwin)
       prefix=$(brew --prefix)
-      config_path="$prefix/etc/sing-box/config.json"
-      sing_box="$prefix/opt/sing-box/bin/sing-box"
-      generator_args+=(--cache "$prefix/var/lib/sing-box/cache.db")
+      config_path="$prefix/etc/$core/config.json"
+      engine="$prefix/opt/$core/bin/$core"
+      if [[ "$core" == sing-box ]]; then
+        generator_args+=(--cache "$prefix/var/lib/sing-box/cache.db")
+      fi
       ;;
     *)
       log "Error: sbx start requires Linux with systemd or macOS with Homebrew"
@@ -87,22 +161,101 @@ start_sing_box() {
       ;;
   esac
 
+  command -v "$engine" >/dev/null || { log "Error: $core is not installed for this service"; return 1; }
+  # Earlier Xray releases can accept TUN while ignoring automatic route settings.
+  if [[ "$core" == xray && "$mode" == tun ]] && ! "$engine" version | awk '
+    NR == 1 && $1 == "Xray" {
+      split($2, v, ".")
+      ok = v[1]+0 > 26 || (v[1]+0 == 26 && (v[2]+0 > 11 || (v[2]+0 == 11 && v[3]+0 >= 9)))
+    }
+    END { exit !ok }
+  '; then
+    log "Error: Xray TUN requires Xray-core 26.11.9 or newer; upgrade it or use --mode proxy"
+    return 1
+  fi
   # Resolve the sibling generator even when sbx is installed as a symlink.
   script=$(realpath "$0")
-  generated=$(python3 "${script%/*}/sb-gen.py" "${generator_args[@]}" -- "$subscription")
-  printf '%s\n' "$generated" | "$sing_box" check -c /dev/stdin
+  generated=$(python3 -B "${script%/*}/sb-gen.py" "${generator_args[@]}" --mode "$mode" -- "$subscription")
+  printf '%s\n' "$generated" | "$engine" "${validate[@]}" >&2
 
   log "Installing config: $config_path"
   # Keep subscription credentials out of temporary files and sudo arguments.
   printf '%s\n' "$generated" | sudo sh -ec '
-    umask 077
+    umask 022
     mkdir -p "${1%/*}"
+    umask 077
     touch "$1"
     chmod 600 "$1"
+    chown "$2" "$1"
     tee "$1" >/dev/null
-  ' sh "$config_path"
+  ' sh "$config_path" "$service_user"
 
-  sing_box_service "$platform" restart
+  proxy_service "$platform" restart "$core"
+  log "Finish: restarted $core ($mode mode)"
+  if [[ "$core" == xray ]]; then
+    if [[ "$mode" == tun ]]; then
+      log "Xray TUN mode. Check the system exit IP with: curl --noproxy '*' https://ipinfo.io/ip"
+    else
+      log "Xray proxy endpoints: SOCKS5 127.0.0.1:2080, HTTP 127.0.0.1:2081 (no system-wide routing)"
+      log "Test with: curl --noproxy '' --proxy socks5h://127.0.0.1:2080 https://ipinfo.io/ip"
+    fi
+  fi
+}
+
+xray_read_config() {
+  local config_path="$XRAY_LINUX_CONFIG" prefix
+  if [[ $(uname -s) == Darwin ]]; then
+    prefix=$(brew --prefix) || return 1
+    config_path="$prefix/etc/xray/config.json"
+  fi
+  if [[ ! -f "$config_path" ]]; then
+    log "Error: no Xray config at $config_path; run sbx start <subscription> first"
+    return 1
+  fi
+  if [[ -r "$config_path" ]]; then
+    cat "$config_path"
+  else
+    sudo cat "$config_path"
+  fi
+}
+
+xray_api() {
+  local command="$1"
+  shift
+  xray api "$command" --server "$XRAY_API" "$@" || {
+    log "Error: Xray API request failed at $XRAY_API. If this config predates Xray management, re-run sbx start <subscription>."
+    return 1
+  }
+}
+
+xray_now() {
+  local info override selected
+  info=$(xray_api bi -json auto) || return 1
+  override=$(jq -r '.balancer.override.target // empty' <<< "$info")
+  if [[ -n "$override" ]]; then
+    selection "$override"
+    return
+  fi
+  selected=$(jq -r '.balancer.principleTarget.tag[0] // empty' <<< "$info")
+  if [[ -n "$selected" ]]; then
+    selection "auto -> $selected"
+  else
+    selected=$(xray_read_config | jq -er '.routing.balancers[] | select(.tag == "auto") | .fallbackTag') || return 1
+    selection "auto -> $selected (fallback)"
+  fi
+}
+
+find_server() {
+  local list="$1" name="$2" match
+  match=$(grep -ixFm 1 -- "$name" <<< "$list" || true)
+  if [[ -z "$match" ]]; then
+    match=$(grep -iFm 1 -- "$name" <<< "$list" || true)
+  fi
+  if [[ -z "$match" ]]; then
+    log "Error: no match for '$name'"
+    return 1
+  fi
+  printf '%s\n' "$match"
 }
 
 enc() {
@@ -116,7 +269,7 @@ api() {
 show_auto() {
   local selected
   selected=$(api "${API}/proxies/auto" | jq -er '.now | strings | select(length > 0)') || return 1
-  printf 'auto -> %s\n' "$selected"
+  selection "auto -> $selected"
 }
 
 # all entries of the main group (servers and sub-groups like "auto")
@@ -145,18 +298,19 @@ server_names() {
 
 # test one server: log progress to stderr, print "<delay_ms or dead><TAB><name>" to stdout
 probe() {
-  local name="$1" d
+  local name="$1" d progress
   d=$(curl -s -m "$CURL_MAX" \
         "${API}/proxies/$(enc "$name")/delay?url=$(enc "$TEST_URL")&timeout=${DELAY_TIMEOUT_MS}" \
       | jq -r '.delay // empty' 2>/dev/null || true)
   if [[ -n "$d" ]]; then
-    printf '  [%5s ms] %s\n' "$d" "$name" >&2
+    printf -v progress '  [%5s ms] %s' "$d" "$name"
+    log "$progress"
   else
-    printf '  [ dead   ] %s\n' "$name" >&2
+    log "  [ dead   ] $name"
   fi
   printf '%s\t%s\n' "${d:-dead}" "$name"
 }
-export -f probe enc
+export -f probe enc log color_enabled
 export API TEST_URL DELAY_TIMEOUT_MS CURL_MAX
 
 # test a newline-separated list of names in parallel, print probe results
@@ -166,18 +320,42 @@ probe_all() {
     | xargs -0 -n 1 -P "$JOBS" bash -c 'probe "$1"' _
 }
 
+# Consume the shared option before dispatch, on either side of the command name.
+args=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --core)
+      CORE="${2:-}"
+      check_core "$CORE"
+      shift 2
+      ;;
+    --core=*)
+      CORE="${1#*=}"
+      check_core "$CORE"
+      shift
+      ;;
+    *)
+      args+=("$1")
+      shift
+      ;;
+  esac
+done
+set -- "${args[@]+"${args[@]}"}"
+check_core "$CORE"
+
 case "${1:-}" in
   start)
     shift
-    start_sing_box "$@"
+    start_proxy "$CORE" "$@"
     ;;
 
   stop)
     if [[ $# -ne 1 ]]; then
-      log "Usage: sbx stop"
+      log "Usage: sbx stop [--core xray|sing-box]"
       exit 1
     fi
-    sing_box_service "$(uname -s)" stop
+    proxy_service "$(uname -s)" stop "$CORE"
+    log "Finish: stopped $CORE"
     ;;
 
   ls)
@@ -208,71 +386,87 @@ case "${1:-}" in
           retries="$value"
           ;;
         *)
-          log "Usage: sbx ls [--country CC] [--protocol NAME] [--retries N]"
+          log "Usage: sbx ls [--core xray|sing-box] [--country CC] [--protocol NAME] [--retries N]"
           exit 1
           ;;
       esac
     done
 
-    log "Start: fetching server list from ${API}"
-    list=$(server_names "$country" "$protocol") || { log "Error: cannot reach API at ${API}"; exit 1; }
-    if [[ -z "$list" ]]; then
-      log "Error: no matching servers in group '${GROUP}'"
-      exit 1
-    fi
-    total=$(printf '%s\n' "$list" | grep -c .)
-    log "Start: testing ${total} servers (${JOBS} at a time, ${CURL_MAX}s max each)"
-
     SECONDS=0
-    results=$(probe_all "$list")
+    if [[ "$CORE" == xray ]]; then
+      script=$(realpath "$0")
+      config=$(xray_read_config)
+      results=$(printf '%s\n' "$config" | python3 -B "${script%/*}/xray_probe.py" \
+        "$country" "$protocol" "$retries" "$JOBS" "$CURL_MAX" "$TEST_URL")
+    else
+      log "Start: fetching server list from ${API}"
+      list=$(server_names "$country" "$protocol") || { log "Error: cannot reach API at ${API}"; exit 1; }
+      if [[ -z "$list" ]]; then
+        log "Error: no matching servers in group '${GROUP}'"
+        exit 1
+      fi
+      log "Start: testing $(printf '%s\n' "$list" | grep -c .) servers (${JOBS} at a time, ${CURL_MAX}s max each)"
+      results=$(probe_all "$list")
+      for (( r = 0; r < retries; r++ )); do
+        dead_list=$(printf '%s\n' "$results" | awk -F'\t' '$1 == "dead" { print $2 }')
+        [[ -z "$dead_list" ]] && break
+        log ""
+        log "Retry $(( r + 1 ))/${retries}: re-testing $(printf '%s\n' "$dead_list" | grep -c .) dead servers"
+        retried=$(probe_all "$dead_list")
+        results=$(printf '%s\n' "$results" | awk -F'\t' '$1 != "dead"'; printf '%s\n' "$retried")
+      done
+    fi
 
-    for (( r = 0; r < retries; r++ )); do
-      dead_list=$(printf '%s\n' "$results" | awk -F'\t' '$1 == "dead" { print $2 }')
-      [[ -z "$dead_list" ]] && break
-      log ""
-      log "Retry $(( r + 1 ))/${retries}: re-testing $(printf '%s\n' "$dead_list" | grep -c .) dead servers"
-      retried=$(probe_all "$dead_list")
-      results=$(printf '%s\n' "$results" | awk -F'\t' '$1 != "dead"'; printf '%s\n' "$retried")
-    done
-
+    total=$(printf '%s\n' "$results" | grep -c .)
     alive=$(printf '%s\n' "$results" | grep -vc '^dead' || true)
     dead=$(( total - alive ))
 
     log ""
+    paint=0
+    if color_enabled 1; then paint=1; fi
     printf '%s\n' "$results" \
       | awk -F'\t' '{ k = ($1 == "dead") ? 999999 : $1; print k "\t" $0 }' \
       | sort -t$'\t' -k1,1n \
       | cut -f2- \
-      | column -t -s $'\t'
+      | column -t -s $'\t' \
+      | awk -v paint="$paint" '{
+          if (paint) printf "\033[1;%dm%s\033[0m%s\n", ($1 == "dead" ? 31 : 32), $1, substr($0, length($1) + 1)
+          else print
+        }'
     log ""
     log "Finish: ${alive} alive, ${dead} dead, ${total} total, ${SECONDS}s"
     ;;
 
   use)
-    if [[ -z "${2:-}" ]]; then
-      log "Usage: sbx use <name>"
+    if [[ $# -ne 2 || -z "$2" ]]; then
+      log "Usage: sbx use <name> [--core xray|sing-box]"
       exit 1
+    fi
+
+    if [[ "$CORE" == xray ]]; then
+      if [[ "$2" == [aA][uU][tT][oO] ]]; then
+        xray_api bo -b auto -r >/dev/null
+        xray_now
+      else
+        list=$(xray_read_config | jq -er '.outbounds[].tag | select(. != "direct")')
+        match=$(find_server "$list" "$2")
+        xray_api bo -b auto -- "$match" >/dev/null
+        selection "-> $match"
+      fi
+      exit
     fi
 
     log "Start: looking for '$2'"
-    # exact name first, then substring
-    match=$(names | grep -ixF -- "$2" | head -n 1 || true)
-    if [[ -z "$match" ]]; then
-      match=$(names | grep -iF -- "$2" | head -n 1 || true)
-    fi
-    if [[ -z "$match" ]]; then
-      log "Error: no match for '$2'"
-      exit 1
-    fi
-
+    list=$(names)
+    match=$(find_server "$list" "$2")
     log "Switching to: $match"
     code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X PUT "${API}/proxies/${GROUP}" \
       -d "$(jq -n --arg n "$match" '{name: $n}')" || true)
     if [[ "$code" == "204" || "$code" == "200" ]]; then
       if [[ "$match" != "auto" ]]; then
-        echo "-> $match"
+        selection "-> $match"
       elif ! show_auto; then
-        echo "-> auto"
+        selection "-> auto"
         log "Warning: switched to auto, but could not read its selected server"
       fi
       log "Finish: switched"
@@ -283,15 +477,23 @@ case "${1:-}" in
     ;;
 
   now)
-    current=$(api "${API}/proxies/${GROUP}" | jq -r '.now')
-    if [[ "$current" == "auto" ]]; then
-      show_auto
+    if [[ $# -ne 1 ]]; then
+      log "Usage: sbx now [--core xray|sing-box]"
+      exit 1
+    fi
+    if [[ "$CORE" == xray ]]; then
+      xray_now
     else
-      echo "$current"
+      current=$(api "${API}/proxies/${GROUP}" | jq -r '.now')
+      if [[ "$current" == "auto" ]]; then
+        show_auto
+      else
+        selection "$current"
+      fi
     fi
     ;;
 
   *)
-    sed -n '2,7p' "$0"
+    sed -n '2,8p' "$0"
     ;;
 esac

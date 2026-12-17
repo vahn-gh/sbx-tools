@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# usage: sb-gen [--mode tun|proxy] 'https://SUBSCRIPTION/plain/config/' > config.json
+# usage: sb-gen [--core sing-box|xray] [--mode tun|proxy] SUBSCRIPTION > config.json
 #   tun   (default) - TUN captures all traffic, plus local proxy on 127.0.0.1:2080; needs sudo
 #   proxy           - no TUN: local proxy on 127.0.0.1:2080, set as macOS system proxy
 #                     while sing-box runs (--no-system-proxy to skip that)
@@ -18,6 +18,8 @@ import re
 import sys
 import urllib.request
 from urllib.parse import parse_qs, unquote, urlparse
+
+from sbx_output import log
 
 # TLDs a country uses besides ".<code>" (IDN ones in punycode)
 EXTRA_TLDS = {
@@ -61,7 +63,7 @@ def tls(q, host, default_on):
     return t
 
 
-def transport(q, host):
+def transport(q, host, core):
     typ = q1(q, "type", "tcp")
     if typ == "ws":
         return {
@@ -77,6 +79,8 @@ def transport(q, host):
             "path": q1(q, "path", "/"),
             "host": q1(q, "host", host),
         }
+    if core == "xray" and typ in ("xhttp", "splithttp"):
+        return {"type": "xhttp", "path": q1(q, "path", "/"), "host": q1(q, "host", ""), "mode": q1(q, "mode", "auto")}
     if typ in ("http", "h2"):
         return {
             "type": "http",
@@ -88,7 +92,7 @@ def transport(q, host):
     raise ValueError(f"unsupported transport {typ}")
 
 
-def parse(line):
+def parse(line, core):
     scheme = line.split("://", 1)[0].lower()
     if scheme == "vmess":
         j = json.loads(b64(line[8:]))
@@ -181,14 +185,15 @@ def parse(line):
     t = tls(q, host, False)
     if t:
         o["tls"] = t
-    tr = transport(q, host)
+    tr = transport(q, host, core)
     if tr:
         o["transport"] = tr
     return o, name or f"{host}:{o['server_port']}"
 
 
-ap = argparse.ArgumentParser(description="subscription -> sing-box config")
+ap = argparse.ArgumentParser(description="subscription -> sing-box or Xray-core config")
 ap.add_argument("src", help="subscription URL or local file")
+ap.add_argument("--core", choices=("sing-box", "xray"), default="sing-box")
 ap.add_argument("--mode", choices=("tun", "proxy"), default="tun")
 ap.add_argument(
     "--no-system-proxy",
@@ -228,13 +233,11 @@ try:
 except re.error as e:
     ap.error(f"bad regex: {e}")
 tun = args.mode == "tun"
-cache = args.cache or (
-    "/etc/sing-box/cache.db"
-    if tun
-    else os.path.expanduser("~/.cache/sing-box/cache.db")
-)
-if not tun:
-    os.makedirs(os.path.dirname(cache), exist_ok=True)
+if args.core == "xray":
+    if args.cache:
+        ap.error("--cache is for sing-box")
+    if tun and sys.platform not in ("darwin", "linux"):
+        ap.error("Xray TUN is supported by this generator on macOS and Linux")
 
 src = args.src
 if src.startswith("http"):
@@ -251,9 +254,9 @@ for line in raw.splitlines():
     if "://" not in line:
         continue
     try:
-        o, name = parse(line)
+        o, name = parse(line, args.core)
     except Exception as e:
-        print(f"skip: {line[:40]}... ({e})", file=sys.stderr)
+        log("sb-gen", f"skip: {line.split('://', 1)[0]} link ({e})", "warning")
         continue
     tag = f"{o['type']} | {name}"
     i = 2
@@ -272,24 +275,49 @@ outs = [
     if (not inc or inc.search(f"{o['tag']} {o['server']}"))
     and not (exc and exc.search(f"{o['tag']} {o['server']}"))
 ]
+suffixes = [cc, *EXTRA_TLDS.get(cc, [])] if cc != "none" else []
+if args.core == "xray":
+    import xray_config
+
+    converted = []
+    for node in outs:
+        try:
+            converted.append(xray_config.outbound(node))
+        except ValueError as e:
+            log("sb-gen", f"skip: {node['tag']} ({e})", "warning")
+    outs = converted
+
 if not outs:
-    sys.exit(f"error: no servers left after filtering ({total} parsed)")
+    log("sb-gen", f"error: no usable servers left ({total} parsed)", "error")
+    sys.exit(1)
+
+kept = f"{len(outs)}/{total}" if len(outs) != total else f"{total}"
+log("sb-gen", f"{kept} outbounds, core: {args.core}, mode: {args.mode}, direct: {cc}", "success")
+if args.core == "xray":
+    print(json.dumps(xray_config.config(outs, cc, suffixes, tun=tun), indent=2, ensure_ascii=False))
+    sys.exit()
 
 tags = [o["tag"] for o in outs]
-kept = f"{len(tags)}/{total}" if len(tags) != total else f"{total}"
-print(f"{kept} outbounds, mode: {args.mode}, direct: {cc}", file=sys.stderr)
+cache = args.cache or (
+    "/etc/sing-box/cache.db"
+    if tun
+    else os.path.expanduser("~/.cache/sing-box/cache.db")
+)
+if not tun:
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
 
 if cc == "none":
     direct_suffixes, geoip = [], None
 else:
-    direct_suffixes = [f".{t}" for t in [cc, *EXTRA_TLDS.get(cc, [])]]
+    direct_suffixes = [f".{t}" for t in suffixes]
     geoip = f"/etc/sing-box/geoip-{cc}.srs"
     if not os.path.exists(geoip):
-        print(
+        log(
+            "sb-gen",
             f"warning: {geoip} not found, sing-box won't start without it:\n"
             f"  sudo curl -L -o {geoip} https://raw.githubusercontent.com/"
             f"SagerNet/sing-geoip/rule-set/geoip-{cc}.srs",
-            file=sys.stderr,
+            "warning",
         )
 
 mixed = {
