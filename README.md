@@ -93,7 +93,7 @@ sbx ls --retries 2  # retry failed servers up to two more times
 sbx ls --protocol hysteria  # test only Hysteria/Hysteria2 servers
 sbx ls --country PL --protocol hysteria2  # test only Polish-labeled Hysteria2 servers
 sbx use <name>   # switch server: exact name first, then substring match
-sbx use auto     # go back to automatic selection (fastest server)
+sbx use auto     # switch to automatic selection and show the server it picked
 sbx now          # show the current server (and what "auto" picked)
 ```
 

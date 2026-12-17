@@ -25,6 +25,12 @@ api() {
   curl -sS -m 5 "$@"
 }
 
+show_auto() {
+  local selected
+  selected=$(api "${API}/proxies/auto" | jq -er '.now | strings | select(length > 0)') || return 1
+  printf 'auto -> %s\n' "$selected"
+}
+
 # all entries of the main group (servers and sub-groups like "auto")
 names() {
   api "${API}/proxies/${GROUP}" | jq -r '.all[]'
@@ -162,7 +168,12 @@ case "${1:-}" in
     code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X PUT "${API}/proxies/${GROUP}" \
       -d "$(jq -n --arg n "$match" '{name: $n}')" || true)
     if [[ "$code" == "204" || "$code" == "200" ]]; then
-      echo "-> $match"
+      if [[ "$match" != "auto" ]]; then
+        echo "-> $match"
+      elif ! show_auto; then
+        echo "-> auto"
+        log "Warning: switched to auto, but could not read its selected server"
+      fi
       log "Finish: switched"
     else
       log "Error: failed to switch (HTTP $code)"
@@ -173,7 +184,7 @@ case "${1:-}" in
   now)
     current=$(api "${API}/proxies/${GROUP}" | jq -r '.now')
     if [[ "$current" == "auto" ]]; then
-      echo "auto -> $(api "${API}/proxies/auto" | jq -r '.now')"
+      show_auto
     else
       echo "$current"
     fi
