@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# sbx start <subscription> [--country CC] [--include REGEX] [--exclude REGEX] - generate a TUN config and start sing-box
 # sbx ls [--country CC] [--protocol NAME] [--retries N] - test matching servers, sorted by latency
 # sbx use <name>    - switch to server (substring match), "auto" = fastest
 # sbx now           - show current server
@@ -15,6 +16,77 @@ CURL_MAX="${CURL_MAX:-$(( DELAY_TIMEOUT_MS / 1000 + 2 ))}"  # seconds curl waits
 
 log() {
   echo "$@" >&2
+}
+
+start_sing_box() {
+  local usage="Usage: sbx start <subscription> [--country CC] [--include REGEX] [--exclude REGEX]"
+  if [[ -z "${1:-}" || "$1" == -* ]]; then
+    log "$usage"
+    return 1
+  fi
+  local subscription="$1"
+  shift
+
+  local generator_args=(--mode tun)
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --country|--include|--exclude)
+        if [[ $# -lt 2 ]]; then
+          log "Error: $1 requires a value"
+          return 1
+        fi
+        generator_args+=("$1" "$2")
+        shift 2
+        ;;
+      --country=*|--include=*|--exclude=*)
+        generator_args+=("$1")
+        shift
+        ;;
+      *)
+        log "$usage"
+        return 1
+        ;;
+    esac
+  done
+
+  local script prefix config_path sing_box generated
+  local restart
+  case "$(uname -s)" in
+    Linux)
+      systemctl cat sing-box.service >/dev/null
+      config_path=/etc/sing-box/config.json
+      sing_box=sing-box
+      restart=(systemctl restart sing-box.service)
+      ;;
+    Darwin)
+      prefix=$(brew --prefix)
+      config_path="$prefix/etc/sing-box/config.json"
+      sing_box="$prefix/opt/sing-box/bin/sing-box"
+      generator_args+=(--cache "$prefix/var/lib/sing-box/cache.db")
+      restart=("$(command -v brew)" services restart sing-box)
+      ;;
+    *)
+      log "Error: sbx start requires Linux with systemd or macOS with Homebrew"
+      return 1
+      ;;
+  esac
+
+  # Resolve the sibling generator even when sbx is installed as a symlink.
+  script=$(realpath "$0")
+  generated=$(python3 "${script%/*}/sb-gen.py" "${generator_args[@]}" -- "$subscription")
+  printf '%s\n' "$generated" | "$sing_box" check -c /dev/stdin
+
+  log "Installing config: $config_path"
+  # Keep subscription credentials out of temporary files and sudo arguments.
+  printf '%s\n' "$generated" | sudo sh -ec '
+    umask 077
+    mkdir -p "${1%/*}"
+    touch "$1"
+    chmod 600 "$1"
+    tee "$1" >/dev/null
+  ' sh "$config_path"
+
+  sudo "${restart[@]}"
 }
 
 enc() {
@@ -79,6 +151,11 @@ probe_all() {
 }
 
 case "${1:-}" in
+  start)
+    shift
+    start_sing_box "$@"
+    ;;
+
   ls)
     shift
     retries=0
@@ -191,6 +268,6 @@ case "${1:-}" in
     ;;
 
   *)
-    sed -n '2,5p' "$0"
+    sed -n '2,6p' "$0"
     ;;
 esac

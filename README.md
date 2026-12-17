@@ -5,7 +5,7 @@ Small helpers for running [sing-box](https://sing-box.sagernet.org/) on macOS or
 | Script      | What it does                                                                 |
 | ----------- | ---------------------------------------------------------------------------- |
 | `sb-gen.py` | Turns a subscription (URL or local file) into a sing-box `config.json`.     |
-| `sbx`       | Lists, tests and switches servers of a running sing-box via its Clash API. |
+| `sbx`       | Starts sing-box and uses its Clash API to list, test and switch servers. |
 
 ## Requirements
 
@@ -42,13 +42,24 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## Usage
 
-### 1. Generate a config
+### 1. Start sing-box with `sbx`
+
+```sh
+sbx start 'https://SUBSCRIPTION/plain/config/'
+sbx start ./servers.txt --country none  # no country GeoIP rule set needed
+```
+
+The subscription can be a URL or a local file, plain or base64-encoded, one share link per line. Unsupported links are skipped with a `skip:` note on stderr.
+
+`sbx start` generates and validates a TUN config before using `sudo` to replace the service config and restart sing-box. On Linux it uses the package's `sing-box.service` and `/etc/sing-box/config.json`; on macOS it uses `sudo brew services restart sing-box` and `$(brew --prefix)/etc/sing-box/config.json`. Homebrew registers the root service to start at boot; the Linux command does not change whether the service is enabled at boot.
+
+Stop any manually launched instance or user-level Homebrew service first, since it can already be using the same ports. `sbx start` accepts `--country`, `--include`, and `--exclude` as described below.
+
+### 2. Generate and run manually (optional)
 
 ```sh
 sb-gen 'https://SUBSCRIPTION/plain/config/' > config.json
 ```
-
-The subscription can be a URL or a local file, plain or base64-encoded, one share link per line. Unsupported links are skipped with a `skip:` note on stderr.
 
 Modes:
 
@@ -73,7 +84,7 @@ Other options:
 
 - `--cache PATH`: cache file location. Defaults to `/etc/sing-box/cache.db` for `tun` and `~/.cache/sing-box/cache.db` for `proxy`.
 
-### 2. Run sing-box
+Validate and run the generated config:
 
 ```sh
 sing-box check -c config.json
