@@ -1,165 +1,286 @@
-# proxy
+# sbx: use your proxy subscription from Terminal
 
-Run [Xray-core](https://github.com/XTLS/Xray-core) or [sing-box](https://sing-box.sagernet.org/) on macOS or Linux from a VLESS/VMess/Trojan/Shadowsocks/Hysteria2 subscription.
+If you use **Throne, v2rayN, or v2rayNG**, you can use the same subscription URL with `sbx` on macOS or Linux. Instead of opening an app, you type commands to connect, test servers, and switch between them. You don't need to write a config file.
 
-| Script      | What it does                                                                 |
-| ----------- | ---------------------------------------------------------------------------- |
-| `sb-gen.py` | Generates a config from a URL or local subscription file. |
-| `sbx`       | Starts and stops either core, tests servers, and switches the active server. |
+`sbx` runs **instead of** your usual app. It doesn't read the app's profiles or change its settings. You'll need your provider's subscription URL or a text file of server links.
 
-## Requirements
+| In your app | In Terminal, from the `sbx-tools` folder |
+| --- | --- |
+| Import or update a subscription and connect | `./sbx start 'YOUR_SUBSCRIPTION_URL' --country none` |
+| See which server is selected | `./sbx now` |
+| Test server latency | `./sbx ls` |
+| Select a server by name | `./sbx use 'Warsaw'` |
+| Let the app choose a server | `./sbx use auto` |
+| Disconnect | `./sbx stop` |
 
-- Xray-core (the `sbx start` default; TUN requires 26.11.9 or newer):
-  - macOS: `brew install xray`
-  - Linux: the [Xray-install systemd setup](https://github.com/XTLS/Xray-install) with the default config path and GeoIP data. TUN needs `/dev/net/tun` and `CAP_NET_ADMIN`; `sbx ls` in TUN mode uses `ip` from `iproute2`.
-- sing-box 1.12+ (optional alternative core; tested on 1.14):
-  - macOS: `brew install sing-box`
-  - Linux: your distro's package or the [official install guide](https://sing-box.sagernet.org/installation/package-manager/)
-- Python 3.8+ (stdlib only), `bash`, `curl`, and `jq`
-- For sing-box, the GeoIP rule set for your `--country` (default `ru`) at `/etc/sing-box/geoip-<code>.srs`. Not needed with `--country none`. Xray uses its own `geoip.dat`.
+## Set up once
 
-  ```sh
-  sudo mkdir -p /etc/sing-box
-  sudo curl -L -o /etc/sing-box/geoip-ru.srs https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-ru.srs
-  ```
+`sbx` uses [Xray-core](https://github.com/XTLS/Xray-core) by default. This is the program that makes the connection. You only need one such program, so skip the optional sing-box setup unless you want to use it instead.
 
-  For another country, replace `ru` with its code in both places. `sb-gen` warns and prints this command if the file is missing.
+### macOS
 
-## Install
+Open Terminal. If you don't have [Homebrew](https://brew.sh/), install it first. Then run:
 
-Symlink the scripts into a directory on your `PATH` (here `~/.local/bin`), so edits in the repo take effect right away:
+```sh
+brew install xray python jq git
+xray version
+```
+
+### Linux
+
+Use a system with systemd. Install Xray using [Xray-install](https://github.com/XTLS/Xray-install) with its default service, config path, and GeoIP data. For the other tools, on Debian or Ubuntu run:
+
+```sh
+sudo apt install git python3 bash curl jq iproute2 bsdextrautils
+xray version
+```
+
+On other distributions, install the equivalent packages. You'll need Python 3.8 or newer, `ip` and `column`. For system-wide mode, the Xray service needs access to `/dev/net/tun` and the `CAP_NET_ADMIN` permission.
+
+### Get sbx (both platforms)
+
+Check the version printed by `xray version`. System-wide mode needs **Xray 26.11.9 or newer**. If yours is older, upgrade it or use [proxy mode](#connect-only-selected-apps).
+
+```sh
+git clone https://github.com/vahn-gh/sbx-tools.git
+cd sbx-tools
+```
+
+Run the rest of the commands from this folder. The `./` means “run the file in this folder.” If you already downloaded the project, open Terminal in its folder instead of downloading it again.
+
+## Connect for the first time
+
+1. Copy your **subscription URL** from your provider or your app's subscription settings. It's usually an `https://` link that gives you a list of servers. Treat it like a password: don't share it in screenshots or logs. Commands you type may be saved in your shell history.
+2. Disconnect your VPN and turn off **TUN** and **System Proxy** in your usual app. Quit the app so it won't compete with `sbx`.
+3. If you already run Xray as a separate system service, back up its config first. `sbx start` replaces that service's config after checking the new one.
+4. Replace `YOUR_SUBSCRIPTION_URL` below with the link. Keep the single quotes around it.
+
+```sh
+./sbx start 'YOUR_SUBSCRIPTION_URL' --country none
+```
+
+Enter your computer's administrator password if `sudo` asks for it. It's normal for nothing to appear as you type. Once the service starts, you can close Terminal. **Closing Terminal doesn't disconnect you.**
+
+This example turns on **TUN mode**: apps use the tunnel without any proxy settings. `--country none` means no country gets a special bypass. Private network addresses, such as your router, still connect directly. **If you omit `--country`, Russian domains and IP addresses bypass the proxy.**
+
+### Check the connection
+
+```sh
+./sbx now
+curl --noproxy '*' https://ipinfo.io/ip
+```
+
+The first command shows the server selected for new connections. For example, `auto -> vless | PL / Warsaw` means automatic selection picked Warsaw. If you see `(fallback)`, Xray is using the first server until one passes its checks.
+
+The second command shows the public IP a website sees through your system connection. Compare it with the result of the same command while disconnected. You can also open an IP-checking site in your browser to check that app specifically.
+
+### Disconnect or refresh your subscription
+
+```sh
+./sbx stop
+```
+
+This stops the service but keeps its config on disk. On macOS, `start` also turns on automatic connection at boot and `stop` turns it off. On Linux, the service keeps its existing startup setting.
+
+To reconnect or fetch an updated server list, run the same `./sbx start` command again, including your options. Xray starts in automatic selection mode each time.
+
+## Choose a server
+
+Run `./sbx ls` and wait for the sorted results. Here's an example:
+
+```text
+82    vless | PL / Warsaw
+146   trojan | DE / Berlin
+dead  vmess | NL / Amsterdam
+```
+
+The number is the response time in milliseconds. Lower means a quicker response, not necessarily faster downloads. `dead` means the test failed this time. Testing doesn't switch servers or confirm that your browser is using the tunnel.
+
+To pick the first server in this example, copy its name without the number:
+
+```sh
+./sbx use 'vless | PL / Warsaw'
+./sbx now
+```
+
+A short name like `./sbx use 'Warsaw'` works too. `sbx` looks for an exact match first, then takes the first name containing your text. Use the full name if several servers share a city. To switch back to automatic selection, run `./sbx use auto`.
+
+For long server lists, you can narrow down the test or retry failed servers:
+
+```sh
+./sbx ls --country PL
+./sbx ls --country PL --protocol hysteria2
+./sbx ls --retries 2
+```
+
+`ls --country PL` looks for `PL` or 🇵🇱 in the server name. It doesn't check the server's physical location. `--protocol` matches the connection type, such as `vless`, `trojan`, or `hy2` (short for `hysteria2`). Both filters ignore case. Retries only repeat failed tests.
+
+## Choose what goes through the proxy
+
+### Bypass sites in one country
+
+**`start --country` decides which traffic goes direct. It doesn't choose a server.** For example, to use a Polish server but connect directly to German sites:
+
+```sh
+./sbx start 'YOUR_SUBSCRIPTION_URL' --country de
+./sbx use 'Warsaw'
+```
+
+Replace `Warsaw` with a name from your own list. Private IP addresses always bypass the proxy.
+
+| Option on `start` | What connects directly in addition to private addresses |
+| --- | --- |
+| `--country none` | No country-specific bypass |
+| `--country ru` (default) | `.ru`, `.рф`, and Russian IP addresses |
+| `--country de` | `.de` and German IP addresses |
+
+You can use another two-letter country code. For example, `gb` also covers `.uk`. Xray checks domain endings for website names and GeoIP for IP destinations. It doesn't look up a website's IP just to decide whether to bypass the proxy.
+
+**TUN is not a kill switch.** If the tunnel stops, apps may connect directly. Xray leaves your system DNS settings unchanged, so DNS requests can still go directly to a local resolver. It also uses direct DNS over HTTPS to look up proxy server names.
+
+### Connect only selected apps
+
+If you only want to proxy a browser or another app with its own proxy settings, use **proxy mode** instead of TUN:
+
+```sh
+./sbx start 'YOUR_SUBSCRIPTION_URL' --mode proxy --country none
+```
+
+In that app's proxy settings, choose **one** of these Xray options:
+
+| Type | Host | Port |
+| --- | --- | --- |
+| SOCKS5 | `127.0.0.1` | `2080` |
+| HTTP | `127.0.0.1` | `2081` |
+
+`sbx` doesn't turn on your system proxy. Apps you haven't configured keep using their usual connection. To test SOCKS5 explicitly:
+
+```sh
+curl --noproxy '' --proxy socks5h://127.0.0.1:2080 https://ipinfo.io/ip
+```
+
+After `./sbx stop`, turn off the proxy in the app too, or it may no longer be able to connect.
+
+## Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| I have a `vless://` link, not a subscription URL | Save it in a plain text file called `servers.txt` in the project folder. Use `./sbx start ./servers.txt --country none`. You can put multiple links in the file, one per line. |
+| `no usable servers left` | Use a plain or Base64-encoded list of share links, not a provider login page, app backup, or Clash YAML file. Check the `skip:` messages for unsupported links. |
+| `./sbx` says “No such file or directory” | Open Terminal in the folder containing `sbx` and `sb-gen.py`. Keep the project files together. |
+| `ls` shows working servers but my IP hasn't changed | Check whether you started in proxy mode, whether your destination bypasses the proxy, and whether another VPN or system proxy is still on. Try selecting a working server and repeat the IP check. |
+| `now` or `use` can't reach the service | Run your `start` command again. If you started sing-box, include `--core sing-box` on every command. Ports `9090` and `9091` are for control commands, not browser proxy settings. |
+
+Supported link types: VLESS, VMess, Trojan, Shadowsocks, and Hysteria2. Some options within these formats depend on the core. `sbx` reports unsupported links and skips them.
+
+## Optional: use sing-box instead of Xray
+
+Install [sing-box](https://sing-box.sagernet.org/installation/package-manager/) 1.12 or newer (tested on 1.14). On macOS, use `brew install sing-box`. On Linux, install the package with its `sing-box.service` systemd unit.
+
+Stop Xray first if it's running. Then use `--core sing-box` on each command:
+
+```sh
+./sbx start 'YOUR_SUBSCRIPTION_URL' --core sing-box --country none
+./sbx now --core sing-box
+./sbx ls --core sing-box
+./sbx use auto --core sing-box
+./sbx stop --core sing-box
+```
+
+Alternatively, `export SBX_CORE=sing-box` makes sing-box the default for the current terminal session. An explicit `--core` overrides it. In proxy mode, sing-box accepts both SOCKS5 and HTTP on `127.0.0.1:2080`.
+
+For a country bypass, sing-box needs a file listing that country's IP ranges. Skip this step with `--country none`. For the default `ru` bypass, run:
+
+```sh
+sudo mkdir -p /etc/sing-box
+sudo curl -fL -o /etc/sing-box/geoip-ru.srs https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-ru.srs
+```
+
+For another country, replace `ru` in both filenames. Xray uses its own `geoip.dat` instead.
+
+## Advanced reference
+
+<details>
+<summary>Run sbx from any folder</summary>
+
+From the project folder, create shortcuts to the scripts:
 
 ```sh
 mkdir -p ~/.local/bin
 ln -s "$PWD/sb-gen.py" ~/.local/bin/sb-gen
-ln -s "$PWD/sbx"       ~/.local/bin/sbx
+ln -s "$PWD/sbx" ~/.local/bin/sbx
 chmod +x sb-gen.py sbx
-```
-
-Make sure `~/.local/bin` is on your `PATH` (e.g. in `~/.zshrc` or `~/.bashrc`):
-
-```sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-For agent-assisted setup, use the [sbx-setup skill](.agents/skills/sbx-setup/SKILL.md) (`/skill:sbx-setup` in Pi).
+Add the `export` line to `~/.zshrc` or `~/.bashrc` to keep it for new sessions. You can now type `sbx` instead of `./sbx` and `sb-gen` instead of `./sb-gen.py`.
 
-## Usage
+For setup with Pi, see the [sbx-setup skill](.agents/skills/sbx-setup/SKILL.md) (`/skill:sbx-setup`).
 
-### 1. Start or stop a core with `sbx`
+</details>
+
+<details>
+<summary>Filter servers during import or generate a config without starting a service</summary>
+
+Unlike `ls` filters, `--include` and `--exclude` change which servers are available to use. Both `sbx start` and `sb-gen.py` accept case-insensitive regular expressions matched against the displayed server name plus its host. Exclusions run last.
 
 ```sh
-sbx start 'https://SUBSCRIPTION/plain/config/'   # Xray-core, system-wide TUN mode
-sbx stop                                       # stop Xray-core and remove its TUN routes
-sbx start ./servers.txt --core sing-box         # sing-box, system-wide TUN mode
-sbx stop --core sing-box
+./sbx start ./servers.txt --country none --include 'cdn|PL /' --exclude 'hysteria2'
 ```
 
-The subscription can be a URL or a local file, plain or base64-encoded, one share link per line. Unsupported links are reported and skipped. `sbx start` also accepts `--country`, `--include`, and `--exclude` as described below.
-
-**TUN is the default for both cores.** It routes system TCP/UDP traffic without per-app proxy settings, subject to LAN and `--country` bypass rules. Stop any other VPN or proxy core first (for example, `sbx stop --core sing-box` before switching to Xray). Check the system exit IP without using any app proxy:
+To generate a config without installing it, use `sb-gen.py`. Unlike `sbx`, it defaults to **sing-box**. Both default to TUN mode. Generated files contain credentials, so keep them private. Stop any running core before launching another manually.
 
 ```sh
-curl --noproxy '*' https://ipinfo.io/ip
-```
-
-Xray TUN leaves the OS DNS settings unchanged; LAN DNS can still go directly to the configured resolver. It uses direct DNS-over-HTTPS to resolve proxy server hostnames before they can carry traffic. TUN is not a kill switch.
-
-For local-only Xray, use `sbx start <subscription> --mode proxy`, then point apps at SOCKS5 `127.0.0.1:2080` or HTTP `127.0.0.1:2081`. Test that mode with `curl --noproxy '' --proxy socks5h://127.0.0.1:2080 https://ipinfo.io/ip`.
-
-Port `9091` is Xray's gRPC management API (`sbx now --core xray`), not a browser page or traffic proxy. Port `9090` belongs to sing-box's Clash API. A successful `sbx ls` test checks a candidate server, not whether an app is using the tunnel.
-
-`sbx start` validates before using `sudo` to replace the selected service's config and restart it. Linux uses systemd (`xray.service` with `/usr/local/etc/xray/config.json`, or `sing-box.service` with `/etc/sing-box/config.json`). macOS uses the root Homebrew service and `$(brew --prefix)/etc/<core>/config.json`.
-
-`sbx stop` leaves the config intact. On macOS, `start` registers and `stop` unregisters the service at boot; on Linux, neither changes boot enablement.
-
-### 2. Generate and run manually (optional)
-
-```sh
-sb-gen 'https://SUBSCRIPTION/plain/config/' > config.json  # sing-box by default
-sb-gen --core xray ./servers.txt > xray.json
+./sb-gen.py --core xray --country none ./servers.txt > xray.json
 xray run -test -config xray.json
-sudo xray run -config xray.json  # TUN mode
+sudo xray run -config xray.json
 ```
 
-`--mode tun` is the generator default for both cores. To generate a config that runs without TUN privileges, use `--mode proxy`. In manually run sing-box proxy mode, `--no-system-proxy` leaves desktop proxy settings unchanged.
-
-Filtering (case-insensitive regex, matched against `"<tag> <server>"`, e.g. `vless | PL / VLESS (WS+TLS) #2 pl-globalcdn1.example.org`):
+For sing-box in local proxy mode without changing desktop proxy settings:
 
 ```sh
-sb-gen --include 'cdn|PL /' --exclude 'hysteria2' 'https://SUBSCRIPTION/...' > config.json
-```
-
-`--exclude` is applied after `--include`.
-
-Direct routing (local sites bypass the proxy):
-
-- `--country ru` (default): `.ru` / `.рф` domains and Russian IPs go direct.
-- `--country de`: any two-letter code. That country's TLD and GeoIP go direct. Extra TLDs are included for a few countries (`by`, `ua`, `kz`, `rs` IDN domains; `.uk` for `gb`).
-- `--country none`: everything except private IPs goes through the proxy.
-
-Xray applies GeoIP rules to IP destinations. For hostnames, it matches the domain suffix without resolving the hostname locally just to check GeoIP.
-
-Sing-box options:
-
-- `--cache PATH`: cache file location. Defaults to `/etc/sing-box/cache.db` for `tun` and `~/.cache/sing-box/cache.db` for `proxy`.
-
-Validate and run the generated sing-box config:
-
-```sh
+./sb-gen.py --mode proxy --no-system-proxy --country none ./servers.txt > config.json
 sing-box check -c config.json
-
-# TUN mode
-sudo sing-box run -c config.json
-
-# proxy mode
 sing-box run -c config.json
 ```
 
-### 3. Manage servers with `sbx`
+For sing-box TUN mode, omit `--mode proxy --no-system-proxy` and run `sudo sing-box run -c config.json`. The generator's `--cache PATH` overrides the sing-box cache location: `/etc/sing-box/cache.db` for TUN or `~/.cache/sing-box/cache.db` for proxy mode.
 
-Every `sbx` command accepts `--core xray|sing-box` before or after the command name. The flag overrides `SBX_CORE` for that invocation; if neither is set, `sbx` uses Xray. If you started Xray with an older `sbx`, rerun `sbx start <subscription>` once to enable its local management API on port `9091`.
+</details>
 
-```sh
-sbx ls           # test all servers in parallel, sorted by latency
-sbx ls --retries 2  # retry failed servers up to two more times
-sbx ls --protocol hysteria  # test only Hysteria/Hysteria2 servers
-sbx ls --country PL --protocol hysteria2  # test only Polish-labeled Hysteria2 servers
-sbx use <name>   # switch server: exact name first, then substring match
-sbx use auto     # switch to automatic selection and show the server it picked
-sbx now          # show the current server (and what "auto" picked)
+<details>
+<summary>Service files and automatic server selection</summary>
 
-sbx now --core sing-box
-sbx ls --core sing-box --protocol hysteria
-sbx use auto --core sing-box
-```
+`sbx start` checks the generated config before using `sudo` to install it and restart the selected service. Xray commands that read the installed config may also ask for `sudo`.
 
-`sbx now` shows the manual selection or the server `auto` would pick for new proxied connections. For Xray, `auto` uses the first server as a fallback until it has a healthy probe result. A manual Xray selection is kept until you switch back to `auto` or restart the service.
+| Platform | Service | Config replaced by `start` |
+| --- | --- | --- |
+| macOS | Root Homebrew service | `$(brew --prefix)/etc/<core>/config.json` |
+| Linux | `xray.service` | `/usr/local/etc/xray/config.json` |
+| Linux | `sing-box.service` | `/etc/sing-box/config.json` |
 
-`sbx ls` writes progress to stderr and the sorted table to stdout, so `sbx ls 2>/dev/null | head` gives just the top results. By default, each server is tested once; `--retries N` adds up to N passes over servers that still fail. Xray tests use a temporary localhost instance and do not change the running selection. Xray commands that need to read the installed config may ask for `sudo`.
+Both cores check servers every three minutes against `https://www.gstatic.com/generate_204`. Xray uses the lowest measured latency for `auto`. Its manual selection lasts until `use auto` or a restart. `sbx ls` tests Xray servers in a separate temporary instance.
 
-`--country CC` matches a two-letter code or its flag emoji in the server label (e.g. `PL / Warsaw` or `🇵🇱 Warsaw`); it does not look up the server IP's location. `--protocol NAME` matches the core's protocol type or the protocol prefix added by `sb-gen`. Both filters are case-insensitive, and when combined a server must match both. `hy2` is an alias for `hysteria2`.
+Sing-box saves the selection in its cache. Its `proxy` selector defaults to the `auto` URL test group with a 100 ms tolerance. The generated sing-box DNS settings use IPv4 only, local DNS for bypassed country domains, and DNS over HTTPS to `1.1.1.1` through the proxy for other domains.
 
-`sbx` and `sb-gen` label their progress and color terminal output automatically. Use `SBX_COLOR=always` to keep colors in captured logs (for example, `SBX_COLOR=always sbx ls 2>&1 | tee sbx.log`). Use `SBX_COLOR=never` or `NO_COLOR=1` to disable colors. Generated config JSON is always plain.
+</details>
 
-Environment variables:
+<details>
+<summary>Test settings, control ports, and terminal output</summary>
 
-| Variable           | Default                 | Meaning                                    |
-| ------------------ | ----------------------- | ------------------------------------------ |
-| `SBX_CORE`         | `xray`                  | default core; set `sing-box` for Clash API management |
-| `SBX_XRAY_API`     | `127.0.0.1:9091`         | Xray gRPC API address                      |
-| `SBX_API`          | `http://127.0.0.1:9090` | sing-box Clash API address                 |
-| `JOBS`             | `16`                    | servers tested in parallel                 |
-| `DELAY_TIMEOUT_MS` | `15000`                 | per-server test timeout                    |
-| `CURL_MAX`         | timeout + 2s            | seconds curl waits for one test            |
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SBX_CORE` | `xray` | Core used by `sbx` unless `--core` is set |
+| `SBX_XRAY_API` | `127.0.0.1:9091` | Xray gRPC control address |
+| `SBX_API` | `http://127.0.0.1:9090` | sing-box Clash API address |
+| `JOBS` | `16` | Servers tested in parallel |
+| `DELAY_TIMEOUT_MS` | `15000` | Test timeout in milliseconds |
+| `CURL_MAX` | Timeout + 2 seconds | Maximum time curl waits per test, in seconds |
 
 ```sh
-JOBS=32 DELAY_TIMEOUT_MS=5000 sbx ls --retries 2
+JOBS=32 DELAY_TIMEOUT_MS=5000 ./sbx ls --retries 2
 ```
 
-## What the generated sing-box config does
+`sbx ls` sends progress to stderr and sorted results to stdout. Use `./sbx ls 2>/dev/null | head` for just the top results. Set `SBX_COLOR=always` to keep colors in logs, or `SBX_COLOR=never` or `NO_COLOR=1` to disable them. Generated JSON is always plain text.
 
-- Selector `proxy` (default `auto`) over all servers. `auto` is a `urltest` group that rechecks every 3 minutes against `gstatic.com/generate_204` with 100 ms tolerance.
-- Direct routing for private IPs and the `--country` domains and GeoIP (by default `.ru` / `.рф` and RU IPs). Everything else goes through `proxy`.
-- DNS over HTTPS to `1.1.1.1` through the proxy, local DNS for the `--country` domains. IPv4 only.
-- Clash API on `127.0.0.1:9090` (used by `sbx`), with the selected server persisted in the cache file.
+</details>
