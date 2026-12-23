@@ -13,11 +13,17 @@ If you use **Throne, v2rayN, or v2rayNG**, you can use the same subscription URL
 | Let the app choose a server | `./sbx use auto` |
 | Disconnect | `./sbx stop` |
 
-## Set up once
+## Setup
+
+**Set it up yourself:** follow the instructions below. You don't need an agent.
+
+**Use an agent:** ask it to follow the [portable `sbx-install` skill](docs/skills/sbx-install/SKILL.md) and this README from your checkout. If your agent supports Agent Skills, you can also install the `sbx-install` directory in its configured skills location. No Pi commands are required. Pi users can also use the existing [`/skill:sbx-setup`](.agents/skills/sbx-setup/SKILL.md).
+
+### Install dependencies
 
 `sbx` uses [Xray-core](https://github.com/XTLS/Xray-core) by default. This is the program that makes the connection. You only need one such program, so skip the optional sing-box setup unless you want to use it instead.
 
-### macOS
+#### macOS
 
 Open Terminal. If you don't have [Homebrew](https://brew.sh/), install it first. Then run:
 
@@ -26,7 +32,7 @@ brew install xray python jq git
 xray version
 ```
 
-### Linux
+#### Linux
 
 Use a system with systemd. Install Xray using [Xray-install](https://github.com/XTLS/Xray-install) with its default service, config path, and GeoIP data. For the other tools, on Debian or Ubuntu run:
 
@@ -39,7 +45,7 @@ On other distributions, install the equivalent packages. You'll need Python 3.8 
 
 ### Get sbx (both platforms)
 
-Check the version printed by `xray version`. System-wide mode needs **Xray 26.11.9 or newer**. If yours is older, upgrade it or use [proxy mode](#connect-only-selected-apps).
+Check the version printed by `xray version`. System-wide TUN mode needs **Xray 26.11.9 or newer**. If yours is older, upgrade it or choose proxy mode below.
 
 ```sh
 git clone https://github.com/vahn-gh/sbx-tools.git
@@ -50,23 +56,33 @@ Run the rest of the commands from this folder. The `./` means “run the file in
 
 ## Connect for the first time
 
-1. Copy your **subscription URL** from your provider or your app's subscription settings. It's usually an `https://` link that gives you a list of servers. Treat it like a password: don't share it in screenshots or logs. Commands you type may be saved in your shell history.
-2. Disconnect your VPN and turn off **TUN** and **System Proxy** in your usual app. Quit the app so it won't compete with `sbx`.
-3. If you already run Xray as a separate system service, back up its config first. `sbx start` replaces that service's config after checking the new one.
-4. Replace `YOUR_SUBSCRIPTION_URL` below with the link. Keep the single quotes around it.
+1. Copy your **subscription URL** from your provider or your app's subscription settings. Treat it like a password: don't paste it into agent chat, screenshots, or shared logs. Commands you type may be saved in shell history. If you already have a private text file of server links or a saved subscription response, you can pass its path instead of the URL. Keep that file outside the repository and readable only by you.
+2. If you're replacing an active VPN or proxy app, disconnect it and turn off **TUN** and **System Proxy** in that app before switching. If you depend on it for the current connection, plan the switch before disconnecting.
+3. Choose one connection mode below. Replace `YOUR_SUBSCRIPTION_URL` with the link (or private file path), keeping the single quotes.
+
+**Before either command:** `sbx start` validates a new config, then **replaces the selected service's config and restarts the service**, even in proxy mode. Back up any existing config first; see [service paths](#service-config-paths). Run `sbx` as your normal user and enter your administrator password if `sudo` asks.
+
+**Proxy mode** is a good first test if you don't want to change system routing. Only apps you configure will use it:
 
 ```sh
-./sbx start 'YOUR_SUBSCRIPTION_URL' --country none
+./sbx start 'YOUR_SUBSCRIPTION_URL' --mode proxy --country none
 ```
 
-Enter your computer's administrator password if `sudo` asks for it. It's normal for nothing to appear as you type. Once the service starts, you can close Terminal. **Closing Terminal doesn't disconnect you.**
+See [proxy endpoints and verification](#connect-only-selected-apps) to configure an app or test from Terminal.
 
-This example turns on **TUN mode**: apps use the tunnel without any proxy settings. `--country none` means no country gets a special bypass. Private network addresses, such as your router, still connect directly. **If you omit `--country`, Russian domains and IP addresses bypass the proxy.**
+**TUN mode** routes traffic system-wide without per-app proxy settings:
+
+```sh
+./sbx start 'YOUR_SUBSCRIPTION_URL' --mode tun --country none
+```
+
+`--country none` means no country gets a special bypass. Private network addresses still connect directly. **If you omit `--country`, Russian domains and IP addresses bypass the proxy.** Closing Terminal does not disconnect either mode.
 
 ### Check the connection
 
+Run `./sbx now` in either mode. To check **TUN mode**, also run:
+
 ```sh
-./sbx now
 curl --noproxy '*' https://ipinfo.io/ip
 ```
 
@@ -80,7 +96,7 @@ The second command shows the public IP a website sees through your system connec
 ./sbx stop
 ```
 
-This stops the service but keeps its config on disk. On macOS, `start` also turns on automatic connection at boot and `stop` turns it off. On Linux, the service keeps its existing startup setting.
+This stops the service but keeps its config on disk; it does not restore a previous config. On macOS, `start` also turns on automatic connection at boot and `stop` turns it off. On Linux, the service keeps its existing startup setting. If you configured an app for proxy mode, clear its proxy settings after stopping.
 
 To reconnect or fetch an updated server list, run the same `./sbx start` command again, including your options. Xray starts in automatic selection mode each time.
 
@@ -114,6 +130,16 @@ For long server lists, you can narrow down the test or retry failed servers:
 ```
 
 `ls --country PL` looks for `PL` or 🇵🇱 in the server name. It doesn't check the server's physical location. `--protocol` matches the connection type, such as `vless`, `trojan`, or `hy2` (short for `hysteria2`). Both filters ignore case. Retries only repeat failed tests.
+
+### Daily Xray report on macOS (local only)
+
+`schedule-xray` and `test-xray` are local scripts, not included in a fresh clone. If you already have both, you can schedule a report as follows.
+
+From the repository root, run `./schedule-xray` for 08:00 local time, or `./schedule-xray 07:30` to choose another time. Run it as your normal user. It prompts for the subscription URL and administrator authorization. The URL is saved in `~/.config/sbx/test-xray.subscription` (owner-only), not in the job definition.
+
+Each day, the system job stops running Homebrew-managed Xray and sing-box services, starts Xray in TUN mode with the new subscription, and tests every server. It saves the sorted results to `.tests/xray-DD-MM-YY-HHMMSS.txt` and leaves Xray running. If the Mac is asleep, `launchd` runs the job on wake. **If the subscription can't be loaded after the services stop, the proxy stays off.**
+
+The job runs an installed copy of the scripts. Rerun the installer after updating them or moving the checkout. Use `./schedule-xray --disable` to stop scheduling without deleting the saved URL or reports.
 
 ## Choose what goes through the proxy
 
@@ -165,7 +191,7 @@ After `./sbx stop`, turn off the proxy in the app too, or it may no longer be ab
 
 | Problem | What to check |
 | --- | --- |
-| I have a `vless://` link, not a subscription URL | Save it in a plain text file called `servers.txt` in the project folder. Use `./sbx start ./servers.txt --country none`. You can put multiple links in the file, one per line. |
+| I have a `vless://` link, not a subscription URL | Save it in a private text file outside the project. Pass the file's path to `sbx start` instead of a URL. You can put multiple links in the file, one per line. |
 | `no usable servers left` | Use a plain or Base64-encoded list of share links, not a provider login page, app backup, or Clash YAML file. Check the `skip:` messages for unsupported links. |
 | `./sbx` says “No such file or directory” | Open Terminal in the folder containing `sbx` and `sb-gen.py`. Keep the project files together. |
 | `ls` shows working servers but my IP hasn't changed | Check whether you started in proxy mode, whether your destination bypasses the proxy, and whether another VPN or system proxy is still on. Try selecting a working server and repeat the IP check. |
@@ -215,8 +241,6 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Add the `export` line to `~/.zshrc` or `~/.bashrc` to keep it for new sessions. You can now type `sbx` instead of `./sbx` and `sb-gen` instead of `./sb-gen.py`.
 
-For setup with Pi, see the [sbx-setup skill](.agents/skills/sbx-setup/SKILL.md) (`/skill:sbx-setup`).
-
 </details>
 
 <details>
@@ -248,8 +272,7 @@ For sing-box TUN mode, omit `--mode proxy --no-system-proxy` and run `sudo sing-
 
 </details>
 
-<details>
-<summary>Service files and automatic server selection</summary>
+### Service config paths
 
 `sbx start` checks the generated config before using `sudo` to install it and restart the selected service. Xray commands that read the installed config may also ask for `sudo`.
 
@@ -258,6 +281,9 @@ For sing-box TUN mode, omit `--mode proxy --no-system-proxy` and run `sudo sing-
 | macOS | Root Homebrew service | `$(brew --prefix)/etc/<core>/config.json` |
 | Linux | `xray.service` | `/usr/local/etc/xray/config.json` |
 | Linux | `sing-box.service` | `/etc/sing-box/config.json` |
+
+<details>
+<summary>Automatic server selection</summary>
 
 Both cores check servers every three minutes against `https://www.gstatic.com/generate_204`. Xray uses the lowest measured latency for `auto`. Its manual selection lasts until `use auto` or a restart. `sbx ls` tests Xray servers in a separate temporary instance.
 

@@ -4,3 +4,7 @@
 # Test logs
 logs.txt
 .tests
+
+# Local Xray report scripts
+/schedule-xray
+/test-xray
