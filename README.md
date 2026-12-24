@@ -34,7 +34,7 @@ xray version
 
 #### Linux
 
-Use a system with systemd. Install Xray using [Xray-install](https://github.com/XTLS/Xray-install) with its default service, config path, and GeoIP data. For the other tools, on Debian or Ubuntu run:
+Use a system with systemd. Install Xray and its GeoIP data using your distro package or [Xray-install](https://github.com/XTLS/Xray-install). `sbx` supports both the Arch service with `-confdir /etc/xray/` and the upstream service with `-config /usr/local/etc/xray/config.json`. For the other tools, on Debian or Ubuntu run:
 
 ```sh
 sudo apt install git python3 bash curl jq iproute2 bsdextrautils
@@ -130,16 +130,6 @@ For long server lists, you can narrow down the test or retry failed servers:
 ```
 
 `ls --country PL` looks for `PL` or 🇵🇱 in the server name. It doesn't check the server's physical location. `--protocol` matches the connection type, such as `vless`, `trojan`, or `hy2` (short for `hysteria2`). Both filters ignore case. Retries only repeat failed tests.
-
-### Daily Xray report on macOS (local only)
-
-`schedule-xray` and `test-xray` are local scripts, not included in a fresh clone. If you already have both, you can schedule a report as follows.
-
-From the repository root, run `./schedule-xray` for 08:00 local time, or `./schedule-xray 07:30` to choose another time. Run it as your normal user. It prompts for the subscription URL and administrator authorization. The URL is saved in `~/.config/sbx/test-xray.subscription` (owner-only), not in the job definition.
-
-Each day, the system job stops running Homebrew-managed Xray and sing-box services, starts Xray in TUN mode with the new subscription, and tests every server. It saves the sorted results to `.tests/xray-DD-MM-YY-HHMMSS.txt` and leaves Xray running. If the Mac is asleep, `launchd` runs the job on wake. **If the subscription can't be loaded after the services stop, the proxy stays off.**
-
-The job runs an installed copy of the scripts. Rerun the installer after updating them or moving the checkout. Use `./schedule-xray --disable` to stop scheduling without deleting the saved URL or reports.
 
 ## Choose what goes through the proxy
 
@@ -279,8 +269,10 @@ For sing-box TUN mode, omit `--mode proxy --no-system-proxy` and run `sudo sing-
 | Platform | Service | Config replaced by `start` |
 | --- | --- | --- |
 | macOS | Root Homebrew service | `$(brew --prefix)/etc/<core>/config.json` |
-| Linux | `xray.service` | `/usr/local/etc/xray/config.json` |
+| Linux | `xray.service` | The file from the unit’s `-config` option, or `sbx.json` inside its `-confdir` directory |
 | Linux | `sing-box.service` | `/etc/sing-box/config.json` |
+
+If the Xray unit uses `-confdir`, `sbx start` refuses to install its config alongside other config files. Xray would otherwise merge them with the managed config.
 
 <details>
 <summary>Automatic server selection</summary>
