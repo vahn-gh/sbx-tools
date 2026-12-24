@@ -12,7 +12,6 @@ set -euo pipefail
 CORE="${SBX_CORE:-xray}"
 API="${SBX_API:-http://127.0.0.1:9090}"
 XRAY_API="${SBX_XRAY_API:-127.0.0.1:9091}"
-XRAY_LINUX_CONFIG=/usr/local/etc/xray/config.json
 GROUP="proxy"
 TEST_URL="https://www.gstatic.com/generate_204"
 JOBS="${JOBS:-16}"                                # servers tested in parallel
@@ -76,6 +75,43 @@ check_core() {
   esac
 }
 
+# systemctl prints the effective argv, including overrides from systemd drop-ins.
+# Only accept a single file or directory; don't guess where a custom unit reads config.
+xray_linux_config() {
+  local exec_start argv config_flag='[[:space:]]--?(config|c|confdir)(=|[[:space:]])([^[:space:];]+)' path kind
+  exec_start=$(systemctl show -p ExecStart --value xray.service) || return 1
+  argv=${exec_start#*'argv[]='}
+
+  if [[ "$argv" != "$exec_start" && "$argv" != *'argv[]='* ]]; then
+    argv=${argv%%' ; '*}
+    if [[ "$argv" =~ $config_flag ]]; then
+      kind=${BASH_REMATCH[1]}
+      path=${BASH_REMATCH[3]}
+      if [[ "$path" == /* && ! ${argv#*"${BASH_REMATCH[0]}"} =~ $config_flag ]]; then
+        if [[ "$kind" == confdir ]]; then
+          path="${path%/}/sbx.json"
+        fi
+        printf '%s %s\n' "$kind" "$path"
+
+        return 0
+      fi
+    fi
+  fi
+
+  log "Error: xray.service must specify one absolute -config file or -confdir directory in ExecStart"
+
+  return 1
+}
+
+# The macOS scheduled job needs root for service management, not for processing subscriptions.
+as_user() {
+  if [[ $EUID == 0 && -n ${SBX_RUN_USER:-} ]]; then
+    sudo -H -u "$SBX_RUN_USER" -- "$@"
+  else
+    "$@"
+  fi
+}
+
 start_proxy() {
   local core="$1"
   shift
@@ -121,7 +157,7 @@ start_proxy() {
     esac
   done
 
-  local platform script prefix config_path engine generated service_user=root
+  local platform script prefix config_path engine generated config_location config_kind=config service_user=root
   local validate=(run -test -format json -c /dev/stdin)
   if [[ "$mode" != tun && "$mode" != proxy ]]; then
     log "Error: --mode requires tun or proxy"
@@ -139,7 +175,9 @@ start_proxy() {
       systemctl cat "$core.service" >/dev/null
       engine="$core"
       if [[ "$core" == xray ]]; then
-        config_path="$XRAY_LINUX_CONFIG"
+        config_location=$(xray_linux_config) || return 1
+        config_path=${config_location#* }
+        config_kind=${config_location%% *}
         service_user=$(systemctl show -p User --value xray.service)
         service_user="${service_user:-root}"
       else
@@ -163,7 +201,7 @@ start_proxy() {
 
   command -v "$engine" >/dev/null || { log "Error: $core is not installed for this service"; return 1; }
   # Earlier Xray releases can accept TUN while ignoring automatic route settings.
-  if [[ "$core" == xray && "$mode" == tun ]] && ! "$engine" version | awk '
+  if [[ "$core" == xray && "$mode" == tun ]] && ! as_user "$engine" version | awk '
     NR == 1 && $1 == "Xray" {
       split($2, v, ".")
       ok = v[1]+0 > 26 || (v[1]+0 == 26 && (v[2]+0 > 11 || (v[2]+0 == 11 && v[3]+0 >= 9)))
@@ -175,20 +213,33 @@ start_proxy() {
   fi
   # Resolve the sibling generator even when sbx is installed as a symlink.
   script=$(realpath "$0")
-  generated=$(python3 -B "${script%/*}/sb-gen.py" "${generator_args[@]}" --mode "$mode" -- "$subscription")
-  printf '%s\n' "$generated" | "$engine" "${validate[@]}" >&2
+  generated=$(as_user python3 -B "${script%/*}/sb-gen.py" "${generator_args[@]}" --mode "$mode" -- "$subscription")
+  printf '%s\n' "$generated" | as_user "$engine" "${validate[@]}" >&2
 
   log "Installing config: $config_path"
   # Keep subscription credentials out of temporary files and sudo arguments.
   printf '%s\n' "$generated" | sudo sh -ec '
     umask 022
     mkdir -p "${1%/*}"
+    if [ "$3" = confdir ]; then
+      for file in "${1%/*}"/* "${1%/*}"/.[!.]* "${1%/*}"/..?*; do
+        case "$file" in
+          "$1") ;;
+          *.json|*.jsonc|*.toml|*.yaml|*.yml)
+            if [ -e "$file" ] || [ -L "$file" ]; then
+              printf "[sbx] Error: %s also loads %s; refusing to merge it with the managed config\n" "${1%/*}" "$file" >&2
+              exit 1
+            fi
+            ;;
+        esac
+      done
+    fi
     umask 077
     touch "$1"
     chmod 600 "$1"
     chown "$2" "$1"
     tee "$1" >/dev/null
-  ' sh "$config_path" "$service_user"
+  ' sh "$config_path" "$service_user" "$config_kind"
 
   proxy_service "$platform" restart "$core"
   log "Finish: restarted $core ($mode mode)"
@@ -203,10 +254,13 @@ start_proxy() {
 }
 
 xray_read_config() {
-  local config_path="$XRAY_LINUX_CONFIG" prefix
+  local config_path prefix config_location
   if [[ $(uname -s) == Darwin ]]; then
     prefix=$(brew --prefix) || return 1
     config_path="$prefix/etc/xray/config.json"
+  else
+    config_location=$(xray_linux_config) || return 1
+    config_path=${config_location#* }
   fi
   if [[ ! -f "$config_path" ]]; then
     log "Error: no Xray config at $config_path; run sbx start <subscription> first"
@@ -396,7 +450,7 @@ case "${1:-}" in
     if [[ "$CORE" == xray ]]; then
       script=$(realpath "$0")
       config=$(xray_read_config)
-      results=$(printf '%s\n' "$config" | python3 -B "${script%/*}/xray_probe.py" \
+      results=$(printf '%s\n' "$config" | as_user python3 -B "${script%/*}/xray_probe.py" \
         "$country" "$protocol" "$retries" "$JOBS" "$CURL_MAX" "$TEST_URL")
     else
       log "Start: fetching server list from ${API}"

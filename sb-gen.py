@@ -240,10 +240,12 @@ if args.core == "xray":
         ap.error("Xray TUN is supported by this generator on macOS and Linux")
 
 src = args.src
-if src.startswith("http"):
-    raw = urllib.request.urlopen(src, timeout=30).read().decode()
-else:
-    raw = open(src).read()
+raw = src if src.startswith(("https://", "http://")) else open(src).read().strip()
+
+# A file containing just the subscription URL keeps it out of scheduled command arguments.
+if re.fullmatch(r"https?://\S+", raw):
+    raw = urllib.request.urlopen(raw, timeout=30).read().decode()
+
 raw = raw.replace("\\r", "").strip()
 if "://" not in raw:
     raw = b64(raw)
