@@ -274,6 +274,8 @@ For sing-box TUN mode, omit `--mode proxy --no-system-proxy` and run `sudo sing-
 
 If the Xray unit uses `-confdir`, `sbx start` refuses to install its config alongside other config files. Xray would otherwise merge them with the managed config.
 
+On Linux, sing-box stores `cache.db` in the service’s working directory (`-D`), not in `/etc/sing-box/`.
+
 <details>
 <summary>Automatic server selection</summary>
 

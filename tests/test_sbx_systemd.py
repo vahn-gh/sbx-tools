@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import unittest
@@ -53,3 +54,29 @@ class SbxSystemdTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("must specify one absolute", result.stderr)
                 self.assertEqual(result.stdout, "")
+
+    def test_sing_box_cache_is_relative_to_service_working_directory(self):
+        for mode in ("tun", "proxy"):
+            with self.subTest(mode=mode):
+                result = subprocess.run(
+                    ["bash", "-c", '''
+                        uname() { echo Linux; }
+                        systemctl() { [[ "$*" == "cat sing-box.service" ]]; }
+                        sing-box() { command cat >/dev/null; }
+                        sudo() {
+                            case "$1" in
+                                sh) command cat ;;
+                                systemctl) [[ "$*" == "systemctl restart sing-box.service" ]] ;;
+                            esac
+                        }
+                        export -f uname systemctl sing-box sudo
+                        exec ./sbx --core sing-box start /dev/stdin --mode "$1" --country none
+                    ''', "_", mode],
+                    cwd=Path(__file__).resolve().parents[1],
+                    env={**os.environ, "SBX_RUN_USER": ""},
+                    input="vless://00000000-0000-4000-8000-000000000001@example.org:443#Test\n",
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["experimental"]["cache_file"]["path"], "./cache.db")

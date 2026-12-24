@@ -182,7 +182,8 @@ start_proxy() {
         service_user="${service_user:-root}"
       else
         config_path=/etc/sing-box/config.json
-        generator_args+=(--cache /etc/sing-box/cache.db)
+        # Keep the cache in the service's working directory (-D), not its config directory (-C).
+        generator_args+=(--cache ./cache.db)
       fi
       ;;
     Darwin)
