@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ ! . -ef "$(dirname "$(realpath "$0")")" ]]; then
+  echo 'Run ./test-xray from the repository root.' >&2
+  exit 1
+fi
+
+if [[ $# -ne 1 || -z ${1:-} || $1 == -* ]]; then
+  echo 'Usage: ./test-xray <subscription-url-or-file>' >&2
+  exit 1
+fi
+
+if [[ $EUID == 0 && -n ${SBX_RUN_USER:-} ]]; then
+  writer=(sudo -u "$SBX_RUN_USER" -- /usr/bin/tee)
+  reports=$SBX_REPORT_DIR
+else
+  writer=(tee)
+  reports=.tests
+  mkdir -p "$reports"
+fi
+
+case "$(uname -s)" in
+  Darwin)
+    running=$(sudo "$(command -v brew)" services list --json | jq -r '.[] | select(.status == "started") | .name')
+    ;;
+  Linux)
+    running=$(systemctl list-units --state=active --plain --no-legend xray.service sing-box.service | awk -F. '{print $1}')
+    ;;
+  *)
+    echo 'Only macOS and Linux are supported.' >&2
+    exit 1
+    ;;
+esac
+
+for core in xray sing-box; do
+  if grep -Fxq "$core" <<< "$running"; then
+    ./sbx stop --core "$core"
+  fi
+done
+
+./sbx start "$1" --core xray
+report="$reports/xray-$(date +%d-%m-%y-%H%M%S).txt"
+results=$(SBX_COLOR=never ./sbx ls --core xray)
+printf '%s\n' "$results" | "${writer[@]}" "$report"
+printf 'Saved results to %s\n' "$report" >&2
