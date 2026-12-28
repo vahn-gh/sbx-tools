@@ -1,0 +1,169 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		137FB28B30030001001B39C4 /* SBXApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137FB28A30030001001B39C4 /* SBXApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		137FB28730030001001B39C4 /* sbx.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = sbx.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		137FB28A30030001001B39C4 /* SBXApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SBXApp.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		137FB27E30030001001B39C4 = {
+			isa = PBXGroup;
+			children = (
+				137FB28930030001001B39C4 /* sbx */,
+				137FB28830030001001B39C4 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		137FB28830030001001B39C4 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				137FB28730030001001B39C4 /* sbx.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		137FB28930030001001B39C4 /* sbx */ = {
+			isa = PBXGroup;
+			children = (
+				137FB28A30030001001B39C4 /* SBXApp.swift */,
+			);
+			path = sbx;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		137FB28630030001001B39C4 /* sbx */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 137FB29230030001001B39C4 /* Build configuration list for PBXNativeTarget "sbx" */;
+			buildPhases = (
+				137FB28330030001001B39C4 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = sbx;
+			productName = sbx;
+			productReference = 137FB28730030001001B39C4 /* sbx.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		137FB27F30030001001B39C4 /* Project object */ = {
+			isa = PBXProject;
+			buildConfigurationList = 137FB28230030001001B39C4 /* Build configuration list for PBXProject "sbx" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 137FB27E30030001001B39C4;
+			productRefGroup = 137FB28830030001001B39C4 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				137FB28630030001001B39C4 /* sbx */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		137FB28330030001001B39C4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				137FB28B30030001001B39C4 /* SBXApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		137FB29030030001001B39C4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		137FB29130030001001B39C4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		137FB29330030001001B39C4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.vahn-gh.sbx";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		137FB29430030001001B39C4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.vahn-gh.sbx";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		137FB28230030001001B39C4 /* Build configuration list for PBXProject "sbx" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				137FB29030030001001B39C4 /* Debug */,
+				137FB29130030001001B39C4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		137FB29230030001001B39C4 /* Build configuration list for PBXNativeTarget "sbx" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				137FB29330030001001B39C4 /* Debug */,
+				137FB29430030001001B39C4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 137FB27F30030001001B39C4 /* Project object */;
+}

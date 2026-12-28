@@ -1,6 +1,10 @@
 # Agent tools
 .claude
 
+# Local builds and Xcode user settings
+/.tmp/
+/apps/macos/**/xcuserdata/
+
 # Test logs
 logs.txt
 .tests

@@ -214,6 +214,14 @@ sudo curl -fL -o /etc/sing-box/geoip-ru.srs https://raw.githubusercontent.com/Sa
 
 For another country, replace `ru` in both filenames. Xray uses its own `geoip.dat` instead.
 
+## Optional: run the macOS menu bar app
+
+The app is separate from the CLI. It doesn't connect to a proxy or change your settings. You only need macOS 13 or later and Xcode, not the CLI dependencies or an Apple developer account.
+
+1. Open [`apps/macos/sbx.xcodeproj`](apps/macos/sbx.xcodeproj) in Xcode.
+2. Select the **sbx** scheme and **My Mac**, then press **⌘R** to build and run.
+3. Click the interlocking gears in the menu bar to see **sbx** and **Quit**. The app has no Dock icon.
+
 ## Advanced reference
 
 <details>
