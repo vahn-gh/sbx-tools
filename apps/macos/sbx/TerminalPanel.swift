@@ -75,11 +75,107 @@ private struct MetalWear: View {
     }
 }
 
+private struct MockTunnel {
+    let name: String
+    let result: String
+
+    static let samples = [
+        MockTunnel(name: "Amsterdam 01", result: "42 ms"),
+        MockTunnel(name: "Berlin 01", result: "38 ms"),
+        MockTunnel(name: "Frankfurt 01", result: "FAILED"),
+        MockTunnel(name: "Helsinki 01", result: "61 ms"),
+        MockTunnel(name: "London 01", result: "49 ms"),
+        MockTunnel(name: "London 02", result: "54 ms"),
+        MockTunnel(name: "Paris 01", result: "46 ms"),
+        MockTunnel(name: "Singapore 01", result: "182 ms"),
+        MockTunnel(name: "Stockholm 01", result: "FAILED"),
+        MockTunnel(name: "Tokyo 01", result: "221 ms"),
+        MockTunnel(name: "Vienna 01", result: "55 ms"),
+        MockTunnel(name: "Zurich 01", result: "39 ms"),
+    ]
+}
+
+private struct TunnelList: View {
+    private let tunnels = MockTunnel.samples
+    @State private var completed = 0
+    @State private var selection: Int?
+
+    var body: some View {
+        GeometryReader { viewport in
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: "sbx — DEMO")
+
+                    if tunnels.isEmpty {
+                        Text("No tunnels")
+                    } else {
+                        Text(verbatim: "\(completed)/\(tunnels.count) tunnels tested")
+                            .font(.system(size: 14, design: .monospaced))
+                        rows
+                            .task {
+                                completed = 0
+                                for index in tunnels.indices {
+                                    do {
+                                        try await Task.sleep(for: .milliseconds(500))
+                                    } catch {
+                                        return
+                                    }
+
+                                    completed = index + 1
+                                }
+                            }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 10)
+                .overlay(alignment: .topTrailing) {
+                    GeometryReader { content in
+                        if content.size.height > viewport.size.height {
+                            let scale = viewport.size.height / content.size.height
+                            let offset = -content.frame(in: .named("tunnels")).minY
+                            Capsule()
+                                .frame(width: 3, height: viewport.size.height * scale)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                // Undo the content's scroll, then move the thumb proportionally.
+                                .offset(y: offset + offset * scale)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .coordinateSpace(name: "tunnels")
+        }
+    }
+
+    private var rows: some View {
+        VStack(spacing: 0) {
+            ForEach(tunnels.indices, id: \.self) { index in
+                Button {
+                    selection = index
+                } label: {
+                    HStack {
+                        Text(verbatim: tunnels[index].name)
+                        Spacer()
+                        Text(
+                            verbatim: index < completed ? tunnels[index].result : "PENDING")
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(height: 26)
+                    .background(selection == index ? Color.green.opacity(0.32) : .clear)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .font(.system(size: 14, design: .monospaced))
+    }
+}
+
 private struct CRTScreen: View {
     private let glass = RoundedRectangle(cornerRadius: 38, style: .continuous)
 
     var body: some View {
-        Text(verbatim: "sbx — DEMO")
+        TunnelList()
             .font(.system(size: 17, weight: .semibold, design: .monospaced))
             .foregroundStyle(Color(red: 0.48, green: 1, blue: 0.65))
             .shadow(color: .green.opacity(0.65), radius: 5)

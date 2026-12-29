@@ -41,8 +41,9 @@ xcrun swift-format lint --strict <files>
 ## Slices
 
 1. [Open the styled metal and CRT panel from the menu bar and offer Open and Quit on right-click.](slices/01-terminal-panel.md)
-2. Add the scrollable mock tunnel list, row selection, empty state, and simulated test progress with latency and failure results.
+2. [Add the scrollable mock tunnel list, row selection, empty state, and simulated test progress with latency and failure results.](slices/02-mock-tunnels.md)
 3. Wire the physical switch, `CORE` and `TUN` indicators, and status lamps to animated, simulated connection changes.
+4. Refine the terminal design against the [screen and housing references](../design-refs/README.md). Before this slice starts, Ivan will find and provide suitable textures for the worn metal bezel and CRT glass.
 
 ## Out of scope
 
