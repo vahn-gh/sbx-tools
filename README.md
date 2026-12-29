@@ -220,7 +220,7 @@ The app is separate from the CLI. It doesn't connect to a proxy or change your s
 
 1. Open [`apps/macos/sbx.xcodeproj`](apps/macos/sbx.xcodeproj) in Xcode.
 2. Select the **sbx** scheme and **My Mac**, then press **⌘R** to build and run.
-3. Click the interlocking gears in the menu bar to see **sbx** and **Quit**. The app has no Dock icon.
+3. Click the interlocking gears in the menu bar to open the demo terminal. Right-click or use a two-finger click on the gears for **Open** and **Quit**. The app has no Dock icon.
 
 ## Advanced reference
 

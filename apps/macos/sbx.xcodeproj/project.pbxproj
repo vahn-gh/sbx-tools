@@ -8,11 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		137FB28B30030001001B39C4 /* SBXApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137FB28A30030001001B39C4 /* SBXApp.swift */; };
+		137FB29630030001001B39C4 /* TerminalPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137FB29530030001001B39C4 /* TerminalPanel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		137FB28730030001001B39C4 /* sbx.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = sbx.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		137FB28A30030001001B39C4 /* SBXApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SBXApp.swift; sourceTree = "<group>"; };
+		137FB29530030001001B39C4 /* TerminalPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPanel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -36,6 +38,7 @@
 			isa = PBXGroup;
 			children = (
 				137FB28A30030001001B39C4 /* SBXApp.swift */,
+				137FB29530030001001B39C4 /* TerminalPanel.swift */,
 			);
 			path = sbx;
 			sourceTree = "<group>";
@@ -86,6 +89,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				137FB28B30030001001B39C4 /* SBXApp.swift in Sources */,
+				137FB29630030001001B39C4 /* TerminalPanel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
