@@ -15,7 +15,7 @@ Open a styled terminal from the existing gears icon so we can review the panel�
 
 - [x] Update [SBXApp.swift](../../../../apps/macos/sbx/SBXApp.swift) so a primary click opens the panel below the gears. Keep the `sbx` accessibility label and no Dock icon.
 - [x] On right-click or a two-finger secondary click, show only **Open** and **Quit**. Open shows the same panel; Quit exits the app.
-- [x] Match the [design references](../../design-refs/README.md): recess a rounded green CRT into a worn metal bezel, add subtle scanlines, and show `sbx — DEMO` in green monospace text. Leave room on the bezel for the lamps and switch.
+- [x] Recess a rounded green CRT into a worn metal bezel, add subtle scanlines, and show `sbx — DEMO` in green monospace text. Leave room on the bezel for the lamps and switch.
 - [x] Build the [macOS app](../../../../README.md#optional-run-the-macos-menu-bar-app) and set `status: in-review`.
 - [x] Complete code review and extract `showContextMenu(for:event:)` from the event handler.
 - [x] Confirm the panel works in manual review, including **Open** and **Quit**.

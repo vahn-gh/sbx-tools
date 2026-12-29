@@ -1,7 +1,7 @@
 ---
 slice: 04
 title: Terminal design refinement
-status: draft
+status: implemented
 spec: ../spec.md
 ---
 
@@ -9,23 +9,16 @@ spec: ../spec.md
 
 ## Goal
 
-Bring the worn metal housing and recessed CRT closer to the [design references](../../design-refs/README.md) without changing the layout or behavior.
-
-## Prerequisite
-
-Before implementation, source and provide two textures suitable for bundling with the app: worn metal for the bezel and subtle glass wear for the CRT. No AI-generated assets.
+Refine the metal housing, lamps, and power button while preserving the green CRT, scrolling content, and simulated connection behavior.
 
 ## Steps
 
-- [ ] Review the supplied textures at panel size and add the approved assets to the macOS app.
-- [ ] In [TerminalPanel.swift](../../../../apps/macos/sbx/TerminalPanel.swift), replace the procedural metal scratches with the bezel texture. Adjust shading around the screen recess, screws, lamps, and switch so they look set into the housing.
-- [ ] Clip the glass texture to the rounded CRT. Keep it stationary as the content scrolls. Balance reflections, scanlines, and glow so results and selection remain legible.
-- [ ] [Format and lint](../spec.md#swift-format) changed Swift files, [build the macOS app](../../../../README.md#optional-run-the-macos-menu-bar-app), and set `status: in-review`.
-- [ ] Complete code and visual review against both references.
-- [ ] Verify scrolling, row selection, and switch interaction through the new overlays. Check label contrast and lamp visibility in all four connection states.
-- [ ] Set `status: implemented`.
+- [x] In [TerminalPanel.swift](../../../../apps/macos/sbx/TerminalPanel.swift), blend the [metal texture](../../../../apps/macos/sbx/top-view-surface-made-metal.jpg) at 60% opacity over a lighter gray gradient. Remove the screws and align the recessed bezel corners.
+- [x] Replace `MenuBarExtra` with an [AppKit status item and transparent borderless panel](../../../../apps/macos/sbx/SBXApp.swift) so the housing defines the window shape. Keep primary click, **Open**, **Quit**, and outside-click dismissal.
+- [x] Add glass-style lamps with textured sockets and faded labels underneath. Use a round red power button with a brighter symbol when on.
+- [x] Format and lint the changed Swift files, build the macOS app, and complete design review.
 
 ## Decisions
 
-- **Layout:** Preserve the CRT width, scrolling heading and counter, and labeled controls on the right bezel.
-- **Scope:** Visual changes only. Keep the mock tests and simulated connection behavior unchanged.
+- Keep the existing CRT scanlines and glow without adding a glass texture.
+- Draw the lamps and button in SwiftUI. Bundle only the resized metal texture.

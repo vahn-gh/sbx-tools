@@ -9,12 +9,14 @@
 /* Begin PBXBuildFile section */
 		137FB28B30030001001B39C4 /* SBXApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137FB28A30030001001B39C4 /* SBXApp.swift */; };
 		137FB29630030001001B39C4 /* TerminalPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137FB29530030001001B39C4 /* TerminalPanel.swift */; };
+		137FB29830030001001B39C4 /* top-view-surface-made-metal.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 137FB29730030001001B39C4 /* top-view-surface-made-metal.jpg */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		137FB28730030001001B39C4 /* sbx.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = sbx.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		137FB28A30030001001B39C4 /* SBXApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SBXApp.swift; sourceTree = "<group>"; };
 		137FB29530030001001B39C4 /* TerminalPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPanel.swift; sourceTree = "<group>"; };
+		137FB29730030001001B39C4 /* top-view-surface-made-metal.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = top-view-surface-made-metal.jpg; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -39,6 +41,7 @@
 			children = (
 				137FB28A30030001001B39C4 /* SBXApp.swift */,
 				137FB29530030001001B39C4 /* TerminalPanel.swift */,
+				137FB29730030001001B39C4 /* top-view-surface-made-metal.jpg */,
 			);
 			path = sbx;
 			sourceTree = "<group>";
@@ -51,6 +54,7 @@
 			buildConfigurationList = 137FB29230030001001B39C4 /* Build configuration list for PBXNativeTarget "sbx" */;
 			buildPhases = (
 				137FB28330030001001B39C4 /* Sources */,
+				137FB29930030001001B39C4 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -82,6 +86,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		137FB29930030001001B39C4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				137FB29830030001001B39C4 /* top-view-surface-made-metal.jpg in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		137FB28330030001001B39C4 /* Sources */ = {

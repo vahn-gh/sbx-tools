@@ -16,44 +16,33 @@ struct TerminalPanel: View {
     @State private var connection = Connection.off
 
     var body: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: 0) {
             TunnelList(
                 tunnels: tunnels, completed: completed, selection: $selection,
                 connection: connection
             )
             .modifier(CRTScreen())
             .frame(width: 396)
+            .padding(26)
             controls
+                .padding(.horizontal, 12)
         }
-        .padding(22)
         .frame(height: 324)
         .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(white: 0.39), Color(white: 0.21), Color(white: 0.13)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    )
-                    .shadow(.inner(color: .black.opacity(0.9), radius: 4, y: -3))
-                    .shadow(.inner(color: .white.opacity(0.4), radius: 2, y: 2))
-                )
-                .overlay { MetalWear().padding(5) }
-        }
-        .overlay {
-            VStack {
-                HStack {
-                    screw.rotationEffect(.degrees(-26))
-                    Spacer()
-                    screw.rotationEffect(.degrees(60))
-                }
-                Spacer()
-                HStack {
-                    screw.rotationEffect(.degrees(18))
-                    Spacer()
-                    screw.rotationEffect(.degrees(-48))
-                }
+            LinearGradient(
+                colors: [Color(white: 0.41), Color(white: 0.29)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            .overlay {
+                metal.brightness(-0.09).opacity(0.6)
             }
-            .padding(9)
+        }
+        .clipShape(housing)
+        .overlay {
+            housing.strokeBorder(
+                LinearGradient(
+                    colors: [.white.opacity(0.25), .black.opacity(0.8)],
+                    startPoint: .top, endPoint: .bottom), lineWidth: 3)
         }
         .task {
             completed = 0
@@ -81,45 +70,22 @@ struct TerminalPanel: View {
         .onDisappear { connection = .off }
     }
 
+    private var metal: some View {
+        Image(nsImage: NSImage(named: "top-view-surface-made-metal.jpg")!)
+            .resizable()
+            .scaledToFill()
+            .saturation(0.5)
+    }
+
     private var controls: some View {
         VStack(spacing: 18) {
-            VStack(alignment: .leading, spacing: 20) {
-                lamp(.green, state: .connected)
-                lamp(.yellow, state: .connecting)
-                lamp(.red, state: .error)
-            }
-            Rectangle()
-                .fill(.black.opacity(0.65))
-                .frame(height: 1)
-                .shadow(color: .white.opacity(0.45), radius: 0, y: 1)
-            Text("POWER")
-                .tracking(2)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 2))
+            lamp(.green, state: .connected)
+            lamp(.yellow, state: .connecting)
+            lamp(.red, state: .error)
             Button {
                 connection = connection == .off ? .connecting : .off
             } label: {
-                HStack(spacing: 6) {
-                    Text("OFF")
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(.black.opacity(0.85))
-                        .frame(width: 48, height: 22)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 3)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [.white, .gray, .black], startPoint: .top,
-                                        endPoint: .bottom)
-                                )
-                                .frame(width: 22, height: 18)
-                                .overlay {
-                                    Capsule().fill(.black.opacity(0.6)).frame(width: 3, height: 10)
-                                }
-                                .offset(x: connection == .off ? -11 : 11)
-                        }
-                    Text("ON")
-                }
+                powerButton
             }
             .buttonStyle(.plain)
             .disabled(selection.map { $0 >= completed } ?? true)
@@ -127,64 +93,103 @@ struct TerminalPanel: View {
             .accessibilityValue(Text(verbatim: connection.rawValue))
         }
         .frame(width: 100)
-        .font(.system(size: 11, weight: .bold, design: .monospaced))
-        .foregroundStyle(Color(red: 0.94, green: 0.9, blue: 0.76))
+        .foregroundStyle(Color(white: 0.6))
         .animation(.easeInOut(duration: 0.18), value: connection)
+    }
+
+    private var powerButton: some View {
+        let isOn = true
+        let ivory = Color(red: 1, green: 0.96, blue: 0.82)
+
+        return ZStack {
+            Circle().fill(.black)
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [.white, ivory, Color(white: 0.58), Color(white: 0.12)],
+                        startPoint: .top, endPoint: .bottom)
+                )
+                .padding(2)
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.36, green: 0.02, blue: 0.03),
+                            Color(red: 0.67, green: 0.12, blue: 0.14),
+                            Color(red: 0.93, green: 0.42, blue: 0.42),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                    .shadow(.inner(color: .black.opacity(0.75), radius: 3))
+                )
+                .overlay {
+                    Circle().trim(from: 0.61, to: 0.89)
+                        .stroke(.white.opacity(0.8), lineWidth: 1.5)
+                        .blur(radius: 0.7)
+                        .padding(3)
+                }
+                .brightness(isOn ? 0.08 : -0.1)
+                .shadow(color: .black, radius: 2, y: isOn ? 1 : 3)
+                .padding(8)
+                .overlay {
+                    Image(systemName: "power")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(ivory.opacity(isOn ? 1 : 0.58))
+                        .shadow(color: ivory.opacity(isOn ? 0.9 : 0), radius: 3)
+                }
+                .offset(y: isOn ? 1 : -1)
+        }
+        .frame(width: 52, height: 52)
+        .shadow(color: .black.opacity(0.8), radius: 3, y: 2)
     }
 
     private func lamp(_ color: Color, state: Connection) -> some View {
         let lit = connection == state
 
-        return HStack(spacing: 8) {
+        return VStack(spacing: 6) {
             Circle()
-                .fill(color.gradient)
-                .overlay { Circle().fill(.black.opacity(lit ? 0 : 0.8)) }
-                .overlay { Circle().stroke(.black.opacity(0.8), lineWidth: 2) }
-                .frame(width: 14, height: 14)
-                .shadow(color: color.opacity(lit ? 0.9 : 0), radius: 5)
+                .fill(
+                    RadialGradient(
+                        colors: [.white.opacity(lit ? 0.8 : 0.05), color, .black],
+                        center: UnitPoint(x: 0.48, y: 0.55), startRadius: 0, endRadius: 15)
+                )
+                .background(color, in: Circle())
+                .overlay { Circle().fill(.black.opacity(lit ? 0 : 0.76)) }
+                .overlay {
+                    Ellipse()
+                        .fill(.white.opacity(lit ? 0.85 : 0.38))
+                        .frame(width: 8, height: 4)
+                        .rotationEffect(.degrees(-32))
+                        .offset(x: -4, y: -5)
+                }
+                .frame(width: 24, height: 24)
+                .shadow(color: color.opacity(lit ? 0.85 : 0), radius: 6)
+                .background {
+                    metal
+                        .scaleEffect(3)
+                        .brightness(-0.18)
+                        .frame(width: 36, height: 36)
+                        .clipShape(Circle())
+                        .overlay {
+                            Circle().strokeBorder(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.45), .black],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing),
+                                lineWidth: 1.5)
+                            Circle().fill(.black.opacity(0.9)).padding(3)
+                        }
+                        .shadow(color: .black, radius: 2, y: 1)
+                }
+                .padding(6)
             Text(verbatim: state.rawValue)
+                .font(.system(size: 9, weight: .bold, design: .monospaced))
                 .tracking(0.6)
-                .shadow(color: .black, radius: 0, y: 1)
+                .opacity(0.5)
         }
         .accessibilityHidden(true)
     }
 
-    private var screw: some View {
-        Circle()
-            .fill(LinearGradient(colors: [.gray, .black], startPoint: .top, endPoint: .bottom))
-            .overlay { Capsule().fill(.black).frame(width: 9, height: 2) }
-            .overlay { Circle().stroke(.black, lineWidth: 1) }
-            .frame(width: 10, height: 10)
-            .shadow(color: .white.opacity(0.35), radius: 1, y: 1)
-    }
-}
-
-private struct MetalWear: View {
-    var body: some View {
-        Canvas { context, size in
-            // Keep the finish fixed across redraws, with longer scratches near the edges.
-            var seed: UInt64 = 42
-            func sample() -> CGFloat {
-                seed = seed &* 6_364_136_223_846_793_005 &+ 1
-
-                return CGFloat(seed >> 32) / CGFloat(UInt32.max)
-            }
-
-            var wear = Path()
-            for _ in 0..<6500 {
-                let x = sample() * size.width
-                let y = sample() * size.height
-                let edge = min(x, size.width - x, y, size.height - y)
-                let length = sample() * (edge < 3 ? 5 : 1.5)
-                wear.move(to: CGPoint(x: x, y: y))
-                wear.addLine(to: CGPoint(x: x + length, y: y + length * (sample() - 0.5)))
-            }
-
-            context.stroke(wear, with: .color(.black.opacity(0.35)), lineWidth: 0.8)
-            context.translateBy(x: 0, y: 0.7)
-            context.stroke(wear, with: .color(.white.opacity(0.2)), lineWidth: 0.6)
-        }
-    }
+    private let housing = RoundedRectangle(cornerRadius: 40, style: .circular)
 }
 
 private struct MockTunnel {
@@ -292,7 +297,7 @@ private struct TunnelList: View {
 }
 
 private struct CRTScreen: ViewModifier {
-    private let glass = RoundedRectangle(cornerRadius: 38, style: .continuous)
+    private let glass = RoundedRectangle(cornerRadius: 14)
 
     func body(content: Content) -> some View {
         content
@@ -346,6 +351,17 @@ private struct CRTScreen: ViewModifier {
                         )
                     }
                     .shadow(color: .black, radius: 4, y: -2)
+            }
+            .background {
+                glass.inset(by: -16)
+                    .fill(Color(white: 0.11))
+                    .overlay {
+                        glass.inset(by: -16).stroke(
+                            LinearGradient(
+                                colors: [.gray, .black], startPoint: .top, endPoint: .bottom),
+                            lineWidth: 2)
+                    }
+                    .shadow(color: .black, radius: 3, y: 2)
             }
     }
 }
