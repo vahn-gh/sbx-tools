@@ -1,29 +1,19 @@
 import SwiftUI
 
-private enum Connection: String {
-    case off = "OFF"
-    case connecting = "CONNECTING"
-    case connected = "CONNECTED"
-    case error = "ERROR"
-
-    var coreOn: Bool { self == .connecting || self == .connected }
-}
-
 struct TerminalPanel: View {
-    private let tunnels = MockTunnel.samples
-    @State private var completed = 0
-    @State private var selection: Int?
-    @State private var connection = Connection.off
+    private enum SetupState {
+        case checking, needed, opening, failed, complete
+    }
+
+    @State private var setup = SetupState.checking
+    private let script = Bundle.main.url(forResource: "Setup", withExtension: "command")
 
     var body: some View {
         HStack(spacing: 0) {
-            TunnelList(
-                tunnels: tunnels, completed: completed, selection: $selection,
-                connection: connection
-            )
-            .modifier(CRTScreen())
-            .frame(width: 396)
-            .padding(26)
+            setupScreen
+                .modifier(CRTScreen())
+                .frame(width: 396)
+                .padding(26)
             controls
                 .padding(.horizontal, 12)
         }
@@ -45,29 +35,83 @@ struct TerminalPanel: View {
                     startPoint: .top, endPoint: .bottom), lineWidth: 3)
         }
         .task {
-            completed = 0
-            for index in tunnels.indices {
-                do {
-                    try await Task.sleep(for: .milliseconds(500))
-                } catch {
-                    return
-                }
+            guard let script else {
+                setup = .failed
 
-                completed = index + 1
-            }
-        }
-        .task(id: connection) {
-            guard connection == .connecting, let selection else { return }
-
-            do {
-                try await Task.sleep(for: .seconds(1))
-            } catch {
                 return
             }
 
-            connection = tunnels[selection].latency == nil ? .error : .connected
+            setup = await Self.checkSetup(script) ? .complete : .needed
         }
-        .onDisappear { connection = .off }
+    }
+
+    private var setupScreen: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("sbx")
+
+            switch setup {
+            case .checking:
+                Text("Checking setup…")
+            case .complete:
+                Text("Setup complete")
+            case .needed, .opening, .failed:
+                Text(
+                    setup == .failed
+                        ? "Couldn’t open setup in Terminal. Try again."
+                        : "Install and configure sbx in Terminal."
+                )
+                .font(.system(size: 14, design: .monospaced))
+                Button {
+                    Task { await openSetup() }
+                } label: {
+                    Text("Set Up")
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                        .overlay { RoundedRectangle(cornerRadius: 4).stroke() }
+                }
+                .buttonStyle(.plain)
+                .disabled(setup == .opening)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private static func checkSetup(_ script: URL) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let check = Process()
+            check.executableURL = script
+            check.arguments = ["--check"]
+            check.standardInput = FileHandle.nullDevice
+            check.terminationHandler = { process in
+                continuation.resume(returning: process.terminationStatus == 0)
+            }
+
+            do {
+                try check.run()
+            } catch {
+                continuation.resume(returning: false)
+            }
+        }
+    }
+
+    private func openSetup() async {
+        let workspace = NSWorkspace.shared
+        guard let script,
+            let terminal = workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
+        else {
+            setup = .failed
+
+            return
+        }
+
+        setup = .opening
+
+        do {
+            try await workspace.open([script], withApplicationAt: terminal, configuration: .init())
+            setup = .needed
+        } catch {
+            setup = .failed
+        }
     }
 
     private var metal: some View {
@@ -79,26 +123,19 @@ struct TerminalPanel: View {
 
     private var controls: some View {
         VStack(spacing: 18) {
-            lamp(.green, state: .connected)
-            lamp(.yellow, state: .connecting)
-            lamp(.red, state: .error)
-            Button {
-                connection = connection == .off ? .connecting : .off
-            } label: {
-                powerButton
-            }
-            .buttonStyle(.plain)
-            .disabled(selection.map { $0 >= completed } ?? true)
-            .accessibilityLabel("Demo connection")
-            .accessibilityValue(Text(verbatim: connection.rawValue))
+            lamp(.green, label: "CONNECTED", lit: false)
+            lamp(.yellow, label: "CONNECTING", lit: false)
+            lamp(.red, label: "ERROR", lit: false)
+            powerButton(isOn: false)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Power unavailable")
+                .disabled(true)
         }
         .frame(width: 100)
         .foregroundStyle(Color(white: 0.6))
-        .animation(.easeInOut(duration: 0.18), value: connection)
     }
 
-    private var powerButton: some View {
-        let isOn = true
+    private func powerButton(isOn: Bool) -> some View {
         let ivory = Color(red: 1, green: 0.96, blue: 0.82)
 
         return ZStack {
@@ -143,10 +180,8 @@ struct TerminalPanel: View {
         .shadow(color: .black.opacity(0.8), radius: 3, y: 2)
     }
 
-    private func lamp(_ color: Color, state: Connection) -> some View {
-        let lit = connection == state
-
-        return VStack(spacing: 6) {
+    private func lamp(_ color: Color, label: String, lit: Bool) -> some View {
+        VStack(spacing: 6) {
             Circle()
                 .fill(
                     RadialGradient(
@@ -181,7 +216,7 @@ struct TerminalPanel: View {
                         .shadow(color: .black, radius: 2, y: 1)
                 }
                 .padding(6)
-            Text(verbatim: state.rawValue)
+            Text(verbatim: label)
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
                 .tracking(0.6)
                 .opacity(0.5)
@@ -190,110 +225,6 @@ struct TerminalPanel: View {
     }
 
     private let housing = RoundedRectangle(cornerRadius: 40, style: .circular)
-}
-
-private struct MockTunnel {
-    let name: String
-    let latency: Int?
-
-    var result: String { latency.map { "\($0) ms" } ?? "FAILED" }
-
-    static let samples = [
-        MockTunnel(name: "Amsterdam 01", latency: 42),
-        MockTunnel(name: "Berlin 01", latency: 38),
-        MockTunnel(name: "Frankfurt 01", latency: nil),
-        MockTunnel(name: "Helsinki 01", latency: 61),
-        MockTunnel(name: "London 01", latency: 49),
-        MockTunnel(name: "London 02", latency: 54),
-        MockTunnel(name: "Paris 01", latency: 46),
-        MockTunnel(name: "Singapore 01", latency: 182),
-        MockTunnel(name: "Stockholm 01", latency: nil),
-        MockTunnel(name: "Tokyo 01", latency: 221),
-        MockTunnel(name: "Vienna 01", latency: 55),
-        MockTunnel(name: "Zurich 01", latency: 39),
-    ]
-}
-
-private struct TunnelList: View {
-    let tunnels: [MockTunnel]
-    let completed: Int
-    @Binding var selection: Int?
-    let connection: Connection
-
-    var body: some View {
-        GeometryReader { viewport in
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(verbatim: "sbx — DEMO")
-
-                            if tunnels.isEmpty {
-                                Text("No tunnels")
-                            } else {
-                                Text(verbatim: "\(completed)/\(tunnels.count) tunnels tested")
-                                    .font(.system(size: 14, design: .monospaced))
-                            }
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 5) {
-                            Text(verbatim: connection.rawValue)
-                            Text(
-                                verbatim:
-                                    "CORE \(connection.coreOn ? "ON" : "OFF")  TUN \(connection == .connected ? "ON" : "OFF")"
-                            )
-                        }
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                    }
-
-                    if !tunnels.isEmpty {
-                        rows
-                            .disabled(connection != .off)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, 10)
-                .overlay(alignment: .topTrailing) {
-                    GeometryReader { content in
-                        if content.size.height > viewport.size.height {
-                            let scale = viewport.size.height / content.size.height
-                            let offset = -content.frame(in: .named("tunnels")).minY
-                            Capsule()
-                                .frame(width: 3, height: viewport.size.height * scale)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                                // Undo the content's scroll, then move the thumb proportionally.
-                                .offset(y: offset + offset * scale)
-                        }
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
-            .coordinateSpace(name: "tunnels")
-        }
-    }
-
-    private var rows: some View {
-        VStack(spacing: 0) {
-            ForEach(tunnels.indices, id: \.self) { index in
-                Button {
-                    selection = index
-                } label: {
-                    HStack {
-                        Text(verbatim: tunnels[index].name)
-                        Spacer()
-                        Text(
-                            verbatim: index < completed ? tunnels[index].result : "PENDING")
-                    }
-                    .padding(.horizontal, 6)
-                    .frame(height: 26)
-                    .background(selection == index ? Color.green.opacity(0.32) : .clear)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .font(.system(size: 14, design: .monospaced))
-    }
 }
 
 private struct CRTScreen: ViewModifier {
