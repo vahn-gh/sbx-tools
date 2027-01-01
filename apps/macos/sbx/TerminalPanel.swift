@@ -1,6 +1,8 @@
+import ServiceManagement
 import SwiftUI
 
 struct TerminalPanel: View {
+    @ObservedObject var tests: TunnelTests
     @State private var status = TerminalStatus.checking
     @State private var opening = false
     @State private var launchFailed = false
@@ -33,6 +35,11 @@ struct TerminalPanel: View {
                     startPoint: .top, endPoint: .bottom), lineWidth: 3)
         }
         .task { await refreshStatus() }
+        .onChange(of: tests.progress?.phase) { phase in
+            if phase == .complete || phase == .interrupted {
+                Task { await refreshStatus(showLoading: false) }
+            }
+        }
     }
 
     private var screen: some View {
@@ -51,9 +58,9 @@ struct TerminalPanel: View {
             case .checking:
                 Text("Checking status…")
             case .needsSetup:
-                setupPrompt("Install and configure sbx in Terminal.", button: "Set Up")
-            case .needsUpdate:
-                setupPrompt("This CLI needs an update to show tunnels.", button: "Update CLI")
+                setupPrompt(
+                    "Set up sbx in Terminal and register a helper to test protected tunnels.",
+                    button: "Set Up")
             case .unavailable:
                 Text("Couldn’t read Xray status.")
                 screenButton("Retry") {
@@ -69,11 +76,14 @@ struct TerminalPanel: View {
                     Text(snapshot.core == .off ? "No active server" : "Selection unavailable")
                 }
 
-                if let tunnels = snapshot.tunnels {
+                if let tunnels = snapshot.tunnels, let configID = snapshot.configID {
                     if tunnels.isEmpty {
                         Text("No tunnels")
                     } else {
-                        TunnelList(tunnels: tunnels, current: snapshot.current?.name)
+                        testControls(configID, tunnels: tunnels)
+                        TunnelList(
+                            tunnels: tunnels, current: snapshot.current?.name,
+                            progress: tests.progress)
                     }
                 } else {
                     setupPrompt("Tunnel list unavailable or out of date.", button: "Refresh List")
@@ -82,6 +92,41 @@ struct TerminalPanel: View {
         }
         .font(.system(size: 14, design: .monospaced))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func testControls(_ configID: String, tunnels: [String]) -> some View {
+        HStack(spacing: 8) {
+            switch tests.access {
+            case .install:
+                Text("Move sbx.app to /Applications to test.")
+            case .enable:
+                Text(tests.registrationFailed ? "Registration failed" : "Allow tunnel tests")
+                Spacer()
+                screenButton("Enable Helper") { tests.enableHelper() }
+            case .approve:
+                Text("Allow sbx in Login Items")
+                Spacer()
+                screenButton("Settings") { SMAppService.openSystemSettingsLoginItems() }
+            case .unavailable:
+                Text("Helper unavailable. Check installation.")
+            case .ready:
+                if let progress = tests.progress {
+                    Text(verbatim: progress.summary)
+                }
+
+                Spacer()
+
+                if tests.progress?.phase == .stale {
+                    screenButton("Refresh") { Task { await refreshStatus() } }
+                } else if tests.progress?.phase.active != true {
+                    screenButton(tests.progress == nil ? "Test All" : "Retest") {
+                        tests.start(configID: configID, tunnels: tunnels)
+                    }
+                }
+            }
+        }
+        .font(.system(size: 12, design: .monospaced))
+        .frame(minHeight: 28)
     }
 
     @ViewBuilder
@@ -103,15 +148,26 @@ struct TerminalPanel: View {
         .buttonStyle(.plain)
     }
 
-    private func refreshStatus() async {
+    private func refreshStatus(showLoading: Bool = true) async {
         guard let script else {
             status = .unavailable
 
             return
         }
 
-        status = .checking
-        status = await TerminalStatus.load(from: script)
+        if showLoading {
+            status = .checking
+        }
+
+        tests.refreshAccess()
+        let updated = await TerminalStatus.load(from: script)
+        guard !Task.isCancelled else { return }
+
+        if case .ready(let snapshot) = updated {
+            tests.discardStaleResults(for: snapshot.configID)
+        }
+
+        status = updated
     }
 
     private func openSetup() async {
@@ -127,6 +183,10 @@ struct TerminalPanel: View {
         opening = true
         launchFailed = false
         defer { opening = false }
+
+        if case .needsSetup = status {
+            tests.enableHelper()
+        }
 
         do {
             try await workspace.open([script], withApplicationAt: terminal, configuration: .init())
@@ -251,6 +311,7 @@ struct TerminalPanel: View {
 private struct TunnelList: View {
     let tunnels: [String]
     let current: String?
+    let progress: ProbeProgress?
 
     var body: some View {
         GeometryReader { viewport in
@@ -262,6 +323,13 @@ private struct TunnelList: View {
                             Text(verbatim: name)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
+                            Spacer(minLength: 0)
+
+                            if let progress, progress.phase != .stale {
+                                let pending = progress.phase.active ? "PENDING" : "—"
+                                Text(verbatim: progress.results[name] ?? pending)
+                                    .fixedSize()
+                            }
                         }
                         .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
                         .background(name == current ? Color.green.opacity(0.32) : .clear)

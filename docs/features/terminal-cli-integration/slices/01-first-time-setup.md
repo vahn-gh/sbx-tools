@@ -33,6 +33,6 @@ Let a new user click **Set Up** inside the CRT and finish installation and confi
 
 ## Decisions
 
-- **CLI location:** Reuse a working `sbx` in `~/.local/bin` or standard Homebrew paths. Otherwise install a pinned revision from [sbx-tools](https://github.com/vahn-gh/sbx-tools) under `~/Library/Application Support/sbx/`. Do not modify shell profiles or overwrite unrelated files.
+- **CLI location (superseded):** [Slice 03](03-tunnel-tests.md) replaces the separate CLI installation with an app-bundled copy. Do not modify shell profiles or overwrite unrelated files.
 - **Readiness:** Store only a nonsecret completion marker for script-driven setup. Check that the CLI, prerequisites, and config still exist on reopen. For an existing installation without a marker, let the script verify and reuse its managed config rather than assuming any Homebrew config belongs to `sbx`.
 - **Scope:** Show “Setup complete” instead of mock tunnels after setup. Live status and tunnel listing belong to slice 02; this slice does not enable the power button.

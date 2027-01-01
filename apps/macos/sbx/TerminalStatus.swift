@@ -19,11 +19,12 @@ struct XrayStatus: Decodable {
     let core: Indicator
     let tun: Indicator
     let tunnels: [String]?
+    let configID: String?
     let current: Current?
 }
 
 enum TerminalStatus {
-    case checking, needsSetup, needsUpdate, unavailable
+    case checking, needsSetup, unavailable
     case ready(XrayStatus)
 
     static func load(from script: URL) async -> TerminalStatus {
@@ -70,8 +71,6 @@ enum TerminalStatus {
             return .ready(status)
         case 10:
             return .needsSetup
-        case 11:
-            return .needsUpdate
         default:
             return .unavailable
         }

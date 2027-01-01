@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
 import json
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -95,11 +96,21 @@ def probe(port, url, timeout):
     return "dead"
 
 
-def test_batch(pool, nodes, url, timeout, uplink):
+def emit(event, **fields):
+    print(json.dumps({"event": event, **fields}), flush=True)
+
+
+def interrupt_probe(signum, frame):
+    # Unwind test_batch so a terminated menu bar run does not orphan Xray.
+    raise KeyboardInterrupt
+
+
+def test_batch(pool, nodes, url, timeout, uplink, jsonl):
     config, ports = probe_config(nodes, uplink)
     results = {}
     with subprocess.Popen(["xray", "run", "-format", "json", "-c", "/dev/stdin"],
-                          stdin=subprocess.PIPE, stdout=sys.stderr, text=True) as process:
+                          stdin=subprocess.PIPE, stdout=subprocess.DEVNULL if jsonl else sys.stderr,
+                          stderr=subprocess.DEVNULL if jsonl else None, text=True) as process:
         try:
             with process.stdin as stream:
                 json.dump(config, stream)
@@ -108,19 +119,25 @@ def test_batch(pool, nodes, url, timeout, uplink):
             for task in as_completed(tasks):
                 tag = tasks[task]
                 delay = results[tag] = task.result()
-                if delay == "dead":
+
+                if jsonl:
+                    emit("result", name=tag, latency=None if delay == "dead" else int(delay))
+                elif delay == "dead":
                     log("sbx", f"  [ dead   ] {tag}", "error")
                 else:
                     log("sbx", f"  [{delay:>5} ms] {tag}", "success")
+
             if process.poll() is not None:
                 raise RuntimeError("the temporary Xray probe instance stopped unexpectedly")
         finally:
             if process.poll() is None:
                 process.terminate()
+
                 try:
                     process.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     process.kill()
+
     return results
 
 
@@ -132,19 +149,33 @@ def main():
     parser.add_argument("jobs", type=int)
     parser.add_argument("timeout", type=float)
     parser.add_argument("url")
+    parser.add_argument("--jsonl", action="store_true")
     args = parser.parse_args()
+
+    if args.jsonl:
+        signal.signal(signal.SIGTERM, interrupt_probe)
+
     if args.jobs < 0 or args.timeout <= 0:
         parser.error("set JOBS to a non-negative integer and CURL_MAX to a positive timeout")
+
     try:
         config = json.load(sys.stdin)
         nodes = [node for node in config["outbounds"] if node["tag"] != "direct"
                  and matches(node, args.country.lower(), args.protocol.lower())]
+
         if not nodes:
             raise RuntimeError("no matching Xray servers")
+
+        if args.jsonl:
+            emit("start", total=len(nodes))
+
         tun = any(inbound["protocol"] == "tun" for inbound in config.get("inbounds", []))
         uplink = uplink_interface() if tun else None
         workers = min(args.jobs or len(nodes), len(nodes), BATCH_SIZE)
-        log("sbx", f"Start: testing {len(nodes)} Xray servers ({workers} at a time, {args.timeout:g}s max each)")
+
+        if not args.jsonl:
+            log("sbx", f"Start: testing {len(nodes)} Xray servers ({workers} at a time, {args.timeout:g}s max each)")
+
         results, pending = {}, nodes
         with ThreadPoolExecutor(max_workers=workers) as pool:
             for attempt in range(args.retries + 1):
@@ -153,15 +184,21 @@ def main():
                 if attempt:
                     log("sbx", f"Retry {attempt}/{args.retries}: re-testing {len(pending)} dead Xray servers", "warning")
                 for i in range(0, len(pending), BATCH_SIZE):
-                    results.update(test_batch(pool, pending[i:i + BATCH_SIZE], args.url, args.timeout, uplink))
+                    results.update(test_batch(pool, pending[i:i + BATCH_SIZE], args.url, args.timeout, uplink, args.jsonl))
                 pending = [node for node in pending if results[node["tag"]] == "dead"]
-        for tag, delay in results.items():
-            print(f"{delay}\t{tag}")
+
+        if args.jsonl:
+            emit("complete")
+        else:
+            for tag, delay in results.items():
+                print(f"{delay}\t{tag}")
     except (OSError, ValueError, KeyError, RuntimeError) as error:
-        log("sbx", f"Error: {error}", "error")
+        log("sbx", "Error: probe failed" if args.jsonl else f"Error: {error}", "error")
+
         return 1
     except KeyboardInterrupt:
         return 130
+
     return 0
 
 

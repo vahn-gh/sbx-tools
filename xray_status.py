@@ -176,6 +176,7 @@ def status(path, server):
         "core": core,
         "tun": tun_state(core, sockets, server),
         "tunnels": index["tunnels"] if index else None,
+        "configID": ":".join(map(str, index["identity"])) if index else None,
         "current": current_server(balancer, index),
     }
 

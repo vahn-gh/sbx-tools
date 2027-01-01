@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sbx start <subscription> [--core xray|sing-box] [--mode tun|proxy] [--country CC] [--include REGEX] [--exclude REGEX]
 # sbx stop [--core xray|sing-box] - stop the managed service (default: xray)
-# sbx ls [--country CC] [--protocol NAME] [--retries N] - test matching servers, sorted by latency
+# sbx ls [--country CC] [--protocol NAME] [--retries N] [--jsonl] - test matching servers
 # sbx use <name>    - switch by name or use "auto" for automatic selection
 # sbx now           - show the current server
 # sbx status --json - read Xray status and configured tunnels without testing (macOS)
@@ -430,7 +430,13 @@ case "${1:-}" in
     retries=0
     country=""
     protocol=""
+    jsonl=0
+    config_stdin=0
     while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --jsonl) jsonl=1; shift; continue ;;
+        --config-stdin) config_stdin=1; shift; continue ;;
+      esac
       option="${1%%=*}"
       if [[ "$1" == *=* ]]; then
         value="${1#*=}"
@@ -458,6 +464,22 @@ case "${1:-}" in
           ;;
       esac
     done
+
+    if (( jsonl || config_stdin )); then
+      if [[ $CORE != xray || $jsonl != 1 || $retries != 0 ]]; then
+        log 'Error: streaming requires sbx ls --core xray --jsonl without retries'
+        exit 1
+      fi
+      script=$(realpath "$0")
+      probe_args=(python3 -B "${script%/*}/xray_probe.py" "$country" "$protocol" 0 "$JOBS" "$CURL_MAX" "$TEST_URL" --jsonl)
+      if (( config_stdin )); then
+        # The macOS helper has already dropped privileges. Never fall back to sudo here.
+        [[ $EUID != 0 ]] || exit 1
+        exec "${probe_args[@]}"
+      fi
+      xray_read_config | as_user "${probe_args[@]}"
+      exit
+    fi
 
     SECONDS=0
     if [[ "$CORE" == xray ]]; then

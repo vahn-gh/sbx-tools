@@ -9,6 +9,8 @@ import xray_status
 class XrayStatusTest(unittest.TestCase):
     def setUp(self):
         self.path = Mock()
+        stat = self.path.stat.return_value
+        stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns = 1, 2, 3, 4, 5
         self.path.read_bytes.return_value = json.dumps(
             {
                 "api": {"tag": "sbx-api"},
@@ -45,6 +47,7 @@ class XrayStatusTest(unittest.TestCase):
             {
                 "core": "on",
                 "tun": "on",
+                "configID": "1:2:3:4:5",
                 "tunnels": ["Paris", "DE | Köln #2"],
                 "current": {"mode": "manual", "name": "Paris"},
             },
@@ -97,13 +100,6 @@ class XrayStatusTest(unittest.TestCase):
         config = json.loads(self.path.read_bytes())
         self.path.read_bytes.side_effect = PermissionError
         stat = self.path.stat.return_value
-        stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns = (
-            1,
-            2,
-            3,
-            4,
-            5,
-        )
         index = xray_status.tunnel_index(config, [1, 2, 3, 4, 5])
         self.assertNotIn("private", json.dumps(index))
 

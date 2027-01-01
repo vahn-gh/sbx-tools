@@ -25,11 +25,11 @@ Replace “Setup complete” with a read-only view of the configured tunnels, cu
 ## Review notes
 
 - Passed shell and Python syntax checks, project file lint, strict Swift lint, and all six [isolated status tests](../../../../tests/test_xray_status.py).
-- The pinned installer still needs a published revision with `status` before release. During development, setup can use a compatible checkout linked at `~/.local/bin/sbx`. No app launch, build, or live proxy checks were performed.
+- No app launch, build, or live proxy checks were performed.
 
 ## Decisions
 
 - **Protected config:** [`sbx start`](../../../../sbx) installs a root-owned `0600` config. During authorized setup, save only the tunnel names, fallback tag, and config file identity in a private per-user index. Reject stale data after config changes and offer an explicit refresh through Terminal. Never copy the full config into the app or weaken its permissions.
 - **Status:** Use local service and API evidence. An API failure alone does not mean `CORE OFF`. A configured TUN inbound alone does not mean `TUN ON`; require runtime evidence tied to Xray or show `?`. Never infer connectivity from the setup marker.
-- **CLI compatibility:** Slice 01 pins a revision without `status`. Pin a compatible published revision before shipping. Do not silently overwrite a user-managed CLI.
+- **CLI compatibility (superseded):** [Slice 03](03-tunnel-tests.md) bundles the matching CLI and removes the separate update prompt.
 - **Scope:** No latency tests, server switching, start/stop, or background polling. Defer those controls to slices 03–04.

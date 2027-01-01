@@ -21,6 +21,7 @@ private final class TerminalWindow: NSPanel {
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let tests = TunnelTests()
     private var panel: TerminalWindow?
     private var outsideClickMonitor: Any?
 
@@ -59,7 +60,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             let screen = window.screen
         else { return }
 
-        let content = NSHostingView(rootView: TerminalPanel())
+        let content = NSHostingView(rootView: TerminalPanel(tests: tests))
         let size = content.fittingSize
         let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
         let x = min(
@@ -83,6 +84,10 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         ) { [weak panel] _ in
             panel?.close()
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        tests.disconnect()
     }
 
     func windowDidResignKey(_ notification: Notification) {
