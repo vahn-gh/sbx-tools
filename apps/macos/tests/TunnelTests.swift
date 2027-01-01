@@ -1,39 +1,48 @@
-// Isolated Swift unit checks: pipe ProbePolicy.swift, ProbeProgress.swift and this file to swift -.
-// No app, daemon, XPC connection, or subprocess is started by these checks.
+// Pipe ProbeProgress.swift and this file to swift -. Uses synthetic events only.
 import Foundation
 
-func checkHelperAccess() {
-    assert(HelperAccess(installed: false, status: .enabled) == .install)
-    assert(HelperAccess(installed: true, status: .notRegistered) == .enable)
-    assert(HelperAccess(installed: true, status: .requiresApproval) == .approve)
-    assert(HelperAccess(installed: true, status: .enabled) == .ready)
-    assert(HelperAccess(installed: true, status: .notFound) == .unavailable)
-    assert(ProbePolicy.permits(user: 501, console: 501, owner: 501))
-    assert(!ProbePolicy.permits(user: 502, console: 501, owner: 502))
-    assert(!ProbePolicy.permits(user: 501, console: 501, owner: 502))
-    assert(!ProbePolicy.permits(user: 0, console: 0, owner: 0))
+func checkProbeExit() {
+    for (code, phase) in [
+        (11, ProbeProgress.Phase.cancelled), (12, .stale), (14, .denied), (1, .interrupted),
+    ] {
+        var run = ProbeProgress(configID: "test", names: ["Paris"])
+        run.finish(exitCode: Int32(code))
+        assert(run.phase == phase && !run.phase.active)
+    }
 }
 
-func checkConfigPolicy() {
-    var info = stat()
-    info.st_ino = 12
-    info.st_nlink = 1
-    info.st_size = 100
-    info.st_mode = mode_t(S_IFREG) | 0o600
-    info.st_mtimespec.tv_nsec = 7
-    let identity = "0:12:100:7:0"
-    assert(ProbePolicy.matches(identity, file: info))
-    assert(!ProbePolicy.matches("0:12:100:6:0", file: info))
-    info.st_uid = 501
-    assert(!ProbePolicy.matches(identity, file: info))
-    info.st_uid = 0
-    info.st_mode |= 0o004
-    assert(!ProbePolicy.matches(identity, file: info))
-    info.st_mode = mode_t(S_IFLNK) | 0o600
-    assert(!ProbePolicy.matches(identity, file: info))
-    let managed = #"{"api":{"tag":"sbx-api"},"routing":{"balancers":[{"tag":"auto"}]}}"#
-    assert(ProbePolicy.isManaged(Data(managed.utf8)))
-    assert(!ProbePolicy.isManaged(Data(#"{"api":{"tag":"sbx-api"}}"#.utf8)))
+func checkProbeFilters() {
+    let names = [
+        "vless | 🇩🇪 Frankfurt", "trojan | pl/Warsaw", "vmess | DE-2",
+        "vless | PL 🇩🇪", "shadowsocks | Denver", "Unlabelled",
+    ]
+    var options = ProbeOptions(names: names)
+    assert(options.matchingNames == names)
+    assert(options.countries == ["DE", "Other", "PL"])
+    assert(options.protocols.contains("SHADOWSOCKS"))
+    options.filters.protocols = ["VLESS", "TROJAN"]
+    options.filters.countries = ["DE"]
+    assert(options.matchingNames == [names[0], names[3]])
+    options.filters.countries.insert("PL")
+    assert(options.matchingNames == [names[0], names[1], names[3]])
+    options.filters.protocols = ["SHADOWSOCKS"]
+    assert(options.matchingNames.isEmpty)
+    options.filters.countries = ["Other"]
+    assert(options.matchingNames == [names[4]])
+    options.filters = ProbeFilters()
+    assert(options.matchingNames == names)
+}
+
+func checkFilteredProgress() {
+    var run = ProbeProgress(configID: "test", names: ["Rome"])
+    run.receive(#"{"event":"start","total":1}"#)
+    assert(run.label(for: "Paris") == "—")
+    assert(run.label(for: "Rome") == "PENDING")
+    run.receive(#"{"event":"result","name":"Rome","latency":22}"#)
+    run.receive(#"{"event":"complete"}"#)
+    assert(run.phase == .complete && run.summary == "1/1 tunnels tested")
+    assert(run.label(for: "Rome") == "22 ms")
+    assert(run.label(for: "Paris") == "—")
 }
 
 func checkCompletedRun() {
@@ -42,11 +51,11 @@ func checkCompletedRun() {
     run.receive(#"{"event":"result","name":"DE | Köln","latency":null}"#)
     run.receive(#"{"event":"result","name":"DE | Köln","latency":1}"#)
     assert(run.summary == "1/2 tunnels tested")
-    assert(run.results["DE | Köln"] == "FAILED")
+    assert(run.results["DE | Köln"] == .failed)
     run.receive(#"{"event":"result","name":"Paris","latency":0}"#)
     run.receive(#"{"event":"complete"}"#)
     assert(run.phase == .complete && run.summary == "2/2 tunnels tested")
-    assert(run.results["Paris"] == "0 ms")
+    assert(run.results["Paris"]?.label == "0 ms")
 }
 
 func checkInterruptedRun() {
@@ -64,12 +73,39 @@ func checkInterruptedRun() {
         var partial = run
         partial.receive(event)
         assert(partial.phase == .interrupted)
-        assert(partial.results == ["Paris": "14 ms"])
+        assert(partial.results == ["Paris": .latency(14)])
     }
 }
 
-checkHelperAccess()
-checkConfigPolicy()
+func checkPingOrder() {
+    let names = ["Failed", "Paris", "Rome", "Berlin", "Pending", "Oslo"]
+    var run = ProbeProgress(configID: "test", names: Set(names))
+    run.receive(#"{"event":"start","total":6}"#)
+    run.receive(#"{"event":"result","name":"Failed","latency":null}"#)
+    run.receive(#"{"event":"result","name":"Paris","latency":120}"#)
+    run.receive(#"{"event":"result","name":"Berlin","latency":9}"#)
+    run.receive(#"{"event":"result","name":"Rome","latency":9}"#)
+    run.receive(#"{"event":"result","name":"Oslo","latency":0}"#)
+    assert(run.ordered(names, by: .fastest) == names)
+    run.receive(#"{"event":"complete"}"#)
+    assert(run.phase == .interrupted)
+    var order = PingOrder.original
+    order.cycle()
+    assert(
+        run.ordered(names, by: order) == ["Oslo", "Rome", "Berlin", "Paris", "Failed", "Pending"])
+    order.cycle()
+    assert(
+        run.ordered(names, by: order) == ["Paris", "Rome", "Berlin", "Oslo", "Failed", "Pending"])
+    order.cycle()
+    assert(run.ordered(names, by: order) == names)
+    run.phase = .stale
+    assert(!run.canSort)
+}
+
+checkProbeExit()
+checkProbeFilters()
+checkFilteredProgress()
 checkCompletedRun()
 checkInterruptedRun()
-print("4 probe policy and progress checks passed")
+checkPingOrder()
+print("6 probe filter, exit, progress and sorting checks passed")

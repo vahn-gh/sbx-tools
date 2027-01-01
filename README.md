@@ -216,29 +216,35 @@ For another country, replace `ru` in both filenames. Xray uses its own `geoip.da
 
 ## Optional: run the macOS menu bar app
 
-The menu bar app requires macOS 13 or later. Its background helper requires an Apple-issued signing identity. The standalone CLI does not need the app or helper.
+The menu bar app requires macOS 13 or later. macOS handles administrator authorization when needed. The app never asks for or stores your password itself.
 
-Xcode bundles this checkout’s `sbx` and its Python files in `sbx.app/Contents/Resources/CLI/`. Setup, status, and tunnel tests always use that copy. Updating the app updates its CLI without touching a separate command-line installation.
+Xcode bundles this checkout’s `sbx` and its Python files in `sbx.app/Contents/Resources/CLI/`. Setup, status, server selection, and tunnel tests always use that copy. Updating the app updates its CLI without touching a separate command-line installation.
 
-1. Open [`apps/macos/sbx.xcodeproj`](apps/macos/sbx.xcodeproj) in Xcode. Set the project’s development team so **sbx** and **SBXHelper** use the same team. Build the **sbx** scheme for **My Mac**. Copy the signed app to `/Applications/sbx.app` as the account that will use it, then open that copy. The helper accepts only the signed app running as the active console user who owns the installed app.
-2. Click the gears, then **Set Up** inside the green screen. The app requests registration of its background helper. [Setup](apps/macos/sbx/Setup.command) continues in Terminal even after the panel closes.
+1. Open [`apps/macos/sbx.xcodeproj`](apps/macos/sbx.xcodeproj) in Xcode. Build and run the **sbx** scheme for **My Mac**.
+2. Click the retro TV in the menu bar, then **Set Up** inside the green screen. [Setup](apps/macos/sbx/Setup.command) continues in Terminal even after the panel closes.
 3. Review the prompts before approving installation of missing prerequisites: Homebrew, Xray, Python 3, and jq. Setup doesn't download `sbx` or change your shell profile.
 4. Setup checks for an existing sbx-managed Xray config. For a new connection, choose [TUN or proxy mode](#connect-for-the-first-time) and a [country bypass](#bypass-sites-in-one-country), then enter your subscription URL or absolute file path at the hidden prompt. **Starting Xray enables it at boot.** Setup backs up any config it replaces under `~/Library/Application Support/sbx/`. Treat backups as private.
-5. Reopen the panel after Terminal reports success. If you cancel or setup fails, click **Set Up** to retry.
+5. Reopen the panel after setup reports success. If you cancel or setup fails, click **Set Up** to retry.
 
-Each opening runs the bundled `sbx status --json --core xray`. The panel marks the current manual, automatic, or fallback server. `CORE` reports Xray service state and `TUN` reports the service's tunnel interface. `?` means the state couldn't be verified. Neither indicator proves that an app's traffic uses the proxy.
+Each opening runs the bundled `sbx status --json --core xray`. The panel marks the current manual, automatic, or fallback server. `CORE` reports Xray service state and `TUN` reports the service's tunnel interface. `TUN ?` means the app couldn't verify Xray’s tunnel interface; it may still be active. Hover over the indicators for details. Neither indicator proves that an app's traffic uses the proxy.
 
 Setup saves just tunnel names, the fallback name, and config file metadata in a private `~/Library/Application Support/sbx/tunnels.json`. The list remains available when Xray stops. After a config change, **Refresh List** may request administrator permission in Terminal to rebuild this index. It doesn't start Xray, replace the config, or test tunnels.
 
+### Connect and switch servers
+
+- **Power** requests macOS administrator authorization to start or stop the installed Xray service. Starting enables startup at boot; stopping disables it. Cancel to leave the service unchanged. If a standalone Homebrew command removed the service definition, click **Set Up** to restore it using your existing configuration.
+- Opening the panel and switching servers require no administrator password. Quitting the app does not disconnect Xray.
+- While stopped, click a tunnel to mark it **NEXT**. Click it again to clear it. This choice survives closing the panel, not quitting the app. Xray starts in automatic mode and may route through another server until the local API accepts the switch.
+- While running, click a row to select that exact server for new connections. The filled arrow shows the observed selection, not the requested one. If a switch fails, check the selection and retry the row. Xray may still be running.
+- Yellow indicates a pending operation, green a running core with a known selection, and red a failed or unconfirmed action. Check the screen for details. Green does not verify Internet access or TUN routing.
+
 ### Test tunnels from the menu bar
 
-Existing users can click **Enable Helper** without rerunning setup. If approval is pending or was revoked, click **Settings** and allow sbx under **General → Login Items** in System Settings. Reopen the panel after approval. Viewing status and the list does not require the helper.
-
-Click **Test All** to measure latency through the listed tunnels. The helper reads the protected config and supplies it to the probe as the logged-in user. Only test results go back to the app. Testing does not switch servers or restart Xray. Close and reopen the panel to check progress. `FAILED` means an individual tunnel didn't pass this time; **Retest** starts a fresh run. Quitting the app stops an ongoing test, not the managed service.
+Click **Test All** to measure latency through the listed tunnels. If your config is protected, macOS asks for authorization to read it. The probe runs as your normal user. Only results go back to the panel. Testing does not switch servers or restart Xray. Close and reopen the panel to check progress. `FAILED` means an individual tunnel didn't pass this time; **Retest** starts a fresh run. After testing, click **Ping** to cycle through fastest first, slowest first, and subscription order. Failed or unmeasured rows stay below measured rows when sorting by ping. Sorting and reopening the panel bring the active or queued tunnel into view. Quitting the app stops an ongoing test, not the managed service.
 
 For scripts, `./sbx ls --core xray --jsonl` streams one JSON object per line: `start` with `total`, then `result` with `name` and `latency` (integer milliseconds or `null`), then `complete` on success. This is a single pass without retries. The standalone command may ask for `sudo` to read the config. Plain `./sbx ls` still prints a sorted table.
 
-The lamps and power button are inactive for now. To [disconnect](#disconnect-or-refresh-your-subscription) without a separate CLI installation, run `/Applications/sbx.app/Contents/Resources/CLI/sbx stop --core xray` in Terminal.
+If the app is unavailable, you can still [disconnect](#disconnect-or-refresh-your-subscription) with `/Applications/sbx.app/Contents/Resources/CLI/sbx stop --core xray` in Terminal. This may remove the service definition; use **Set Up** to restore it.
 
 ## Advanced reference
 

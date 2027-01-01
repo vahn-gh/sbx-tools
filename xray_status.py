@@ -1,4 +1,4 @@
-"""Read-only macOS Xray status and the private tunnel index produced by setup."""
+"""macOS Xray status, private tunnel index and exact selection for the menu bar."""
 
 import json
 import os
@@ -85,7 +85,7 @@ def service_state(result):
         return "unknown", None
 
     if result.returncode:
-        if 'Could not find service "homebrew.mxcl.xray"' in result.stderr:
+        if result.returncode == 113 or 'Could not find service "homebrew.mxcl.xray"' in result.stderr:
             return "off", None
 
         return "unknown", None
@@ -158,6 +158,27 @@ def current_server(balancer, index):
     return None
 
 
+def config_id(index):
+    return ":".join(map(str, index["identity"]))
+
+
+def select_server(path, server, expected_id, name):
+    index = read_index(path)
+
+    if (
+        not index
+        or config_id(index) != expected_id
+        or not name
+        or name == "direct"
+        or name not in index["tunnels"]
+    ):
+        return False
+
+    result = query("xray", "api", "bo", "--server", server, "-b", "auto", "--", name)
+
+    return result is not None and result.returncode == 0
+
+
 def status(path, server):
     index = read_index(path)
     core, pid = service_state(
@@ -176,7 +197,7 @@ def status(path, server):
         "core": core,
         "tun": tun_state(core, sockets, server),
         "tunnels": index["tunnels"] if index else None,
-        "configID": ":".join(map(str, index["identity"])) if index else None,
+        "configID": config_id(index) if index else None,
         "current": current_server(balancer, index),
     }
 
@@ -196,5 +217,7 @@ if __name__ == "__main__":
             sys.exit(
                 "Could not index the sbx Xray configuration. Check the configuration and retry."
             )
+    elif sys.argv[1] == "--select":
+        sys.exit(0 if select_server(Path(sys.argv[2]), *sys.argv[3:]) else 1)
     else:
         print(json.dumps(status(Path(sys.argv[1]), sys.argv[2])))

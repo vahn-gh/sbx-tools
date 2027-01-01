@@ -21,14 +21,17 @@ private final class TerminalWindow: NSPanel {
 @MainActor
 private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let tests = TunnelTests()
+    private let session = TerminalSession()
     private var panel: TerminalWindow?
     private var outsideClickMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let button = statusItem.button else { return }
 
-        button.image = NSImage(systemSymbolName: "gearshape.2", accessibilityDescription: "sbx")
+        let icon = NSImage(named: "retro-tv-svgrepo-com.svg")!
+        icon.size = NSSize(width: 18, height: 18)
+        icon.isTemplate = true
+        button.image = icon
         button.setAccessibilityLabel("sbx")
         button.target = self
         button.action = #selector(handleStatusClick(_:))
@@ -60,7 +63,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
             let screen = window.screen
         else { return }
 
-        let content = NSHostingView(rootView: TerminalPanel(tests: tests))
+        let content = NSHostingView(rootView: TerminalPanel(session: session))
         let size = content.fittingSize
         let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
         let x = min(
@@ -87,7 +90,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        tests.disconnect()
+        session.cancelProbe()
     }
 
     func windowDidResignKey(_ notification: Notification) {

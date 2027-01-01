@@ -66,6 +66,36 @@ class XrayStatusTest(unittest.TestCase):
         self.assertIsNone(xray_status.current_server({}, None))
         self.assertIsNone(xray_status.current_server(None, index))
 
+    def test_exact_selection_uses_the_private_index_and_one_literal_argument(self):
+        self.path.read_bytes.side_effect = PermissionError
+        name = "--core=DE | Köln #2"
+        index = {"identity": [1, 2, 3, 4, 5], "tunnels": [name, "auto"]}
+
+        with (
+            patch.object(xray_status, "INDEX") as cache,
+            patch.object(xray_status, "query", return_value=CompletedProcess([], 0)) as query,
+        ):
+            cache.read_bytes.return_value = json.dumps(index).encode()
+
+            for target in index["tunnels"]:
+                self.assertTrue(xray_status.select_server(self.path, self.server, "1:2:3:4:5", target))
+                query.assert_called_with(
+                    "xray", "api", "bo", "--server", self.server, "-b", "auto", "--", target
+                )
+
+    def test_selection_rejects_stale_unknown_or_partial_targets_before_api_call(self):
+        with patch.object(xray_status, "query") as query:
+            for name in ("", "paris", "Par", "direct", "Berlin"):
+                self.assertFalse(xray_status.select_server(self.path, self.server, "1:2:3:4:5", name))
+
+            self.assertFalse(xray_status.select_server(self.path, self.server, "old", "Paris"))
+            query.assert_not_called()
+
+    def test_selection_failure_and_timeout_are_not_success(self):
+        with patch.object(xray_status, "query", side_effect=[None, CompletedProcess([], 1)]):
+            for _ in range(2):
+                self.assertFalse(xray_status.select_server(self.path, self.server, "1:2:3:4:5", "Paris"))
+
     def test_service_state_is_independent_of_api_availability(self):
         stopped = CompletedProcess(
             [], 113, "", 'Could not find service "homebrew.mxcl.xray"'
@@ -74,6 +104,8 @@ class XrayStatusTest(unittest.TestCase):
         proxy = CompletedProcess([], 0, "p42\nn127.0.0.1:9091\n")
         for service, sockets, core, tun in (
             (stopped, None, "off", "off"),
+            (CompletedProcess([], 113, "", ""), None, "off", "off"),
+            (CompletedProcess([], 0, "state = waiting", ""), None, "off", "off"),
             (denied, None, "unknown", "unknown"),
             (self.running, denied, "on", "unknown"),
             (self.running, proxy, "on", "off"),

@@ -12,51 +12,20 @@
 		137FB29830030001001B39C4 /* top-view-surface-made-metal.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 137FB29730030001001B39C4 /* top-view-surface-made-metal.jpg */; };
 		137FB29A30030001001B39C4 /* Setup.command in Resources */ = {isa = PBXBuildFile; fileRef = 137FB29930030002001B39C4 /* Setup.command */; };
 		137FB29C30030001001B39C4 /* TerminalStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137FB29B30030001001B39C4 /* TerminalStatus.swift */; };
-		B5B300010000000000000010 /* ProbeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000000 /* ProbeService.swift */; };
+		2C254DC930E7E7F5006639D6 /* sbx.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2C254DC830E7E7F5006639D6 /* sbx.xcassets */; };
 		B5B300010000000000000011 /* ProbeProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000001 /* ProbeProgress.swift */; };
-		B5B300010000000000000012 /* TunnelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000002 /* TunnelTests.swift */; };
-		B5B300010000000000000013 /* ProbePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000003 /* ProbePolicy.swift */; };
-		B5B300010000000000000014 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000004 /* main.swift */; };
-		B5B300010000000000000015 /* io.github.vahn-gh.sbx.helper.plist in Embed LaunchDaemon */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000005 /* io.github.vahn-gh.sbx.helper.plist */; };
-		B5B300010000000000000016 /* io.github.vahn-gh.sbx.helper in Embed Helper */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000006 /* io.github.vahn-gh.sbx.helper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
-		B5B300010000000000000017 /* ProbeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000000 /* ProbeService.swift */; };
+		B5B300010000000000000012 /* TerminalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000002 /* TerminalSession.swift */; };
 		B5B300010000000000000040 /* sbx in Bundle CLI */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000030 /* sbx */; };
 		B5B300010000000000000041 /* sb-gen.py in Bundle CLI */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000031 /* sb-gen.py */; };
 		B5B300010000000000000042 /* sbx_output.py in Bundle CLI */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000032 /* sbx_output.py */; };
 		B5B300010000000000000043 /* xray_config.py in Bundle CLI */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000033 /* xray_config.py */; };
 		B5B300010000000000000044 /* xray_probe.py in Bundle CLI */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000034 /* xray_probe.py */; };
 		B5B300010000000000000045 /* xray_status.py in Bundle CLI */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000035 /* xray_status.py */; };
+		B5B300010000000000000048 /* xray_macos.py in Bundle CLI */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000038 /* xray_macos.py */; };
+		B5B300010000000000000060 /* retro-tv-svgrepo-com.svg in Resources */ = {isa = PBXBuildFile; fileRef = B5B300010000000000000061 /* retro-tv-svgrepo-com.svg */; };
 /* End PBXBuildFile section */
 
-/* Begin PBXContainerItemProxy section */
-		B5B300010000000000000021 = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 137FB27F30030001001B39C4 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = B5B300010000000000000022;
-			remoteInfo = SBXHelper;
-		};
-/* End PBXContainerItemProxy section */
-
 /* Begin PBXCopyFilesBuildPhase section */
-		B5B300010000000000000023 /* Embed Helper */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 6;
-			files = (B5B300010000000000000016 /* io.github.vahn-gh.sbx.helper in Embed Helper */, );
-			name = "Embed Helper";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		B5B300010000000000000024 /* Embed LaunchDaemon */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = Contents/Library/LaunchDaemons;
-			dstSubfolderSpec = 1;
-			files = (B5B300010000000000000015 /* io.github.vahn-gh.sbx.helper.plist in Embed LaunchDaemon */, );
-			name = "Embed LaunchDaemon";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		B5B300010000000000000037 /* Bundle CLI */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -69,6 +38,7 @@
 				B5B300010000000000000043 /* xray_config.py in Bundle CLI */,
 				B5B300010000000000000044 /* xray_probe.py in Bundle CLI */,
 				B5B300010000000000000045 /* xray_status.py in Bundle CLI */,
+				B5B300010000000000000048 /* xray_macos.py in Bundle CLI */,
 			);
 			name = "Bundle CLI";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -82,28 +52,25 @@
 		137FB29730030001001B39C4 /* top-view-surface-made-metal.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "top-view-surface-made-metal.jpg"; sourceTree = "<group>"; };
 		137FB29930030002001B39C4 /* Setup.command */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = Setup.command; sourceTree = "<group>"; };
 		137FB29B30030001001B39C4 /* TerminalStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalStatus.swift; sourceTree = "<group>"; };
-		B5B300010000000000000000 /* ProbeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProbeService.swift; sourceTree = "<group>"; };
+		2C254DC830E7E7F5006639D6 /* sbx.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = sbx.xcassets; sourceTree = "<group>"; };
 		B5B300010000000000000001 /* ProbeProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProbeProgress.swift; sourceTree = "<group>"; };
-		B5B300010000000000000002 /* TunnelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunnelTests.swift; sourceTree = "<group>"; };
-		B5B300010000000000000003 /* ProbePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProbePolicy.swift; sourceTree = "<group>"; };
-		B5B300010000000000000004 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
-		B5B300010000000000000005 /* io.github.vahn-gh.sbx.helper.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = io.github.vahn-gh.sbx.helper.plist; sourceTree = "<group>"; };
-		B5B300010000000000000006 /* io.github.vahn-gh.sbx.helper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = io.github.vahn-gh.sbx.helper; sourceTree = BUILT_PRODUCTS_DIR; };
-		B5B300010000000000000030 /* sbx */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "sbx"; sourceTree = "<group>"; };
+		B5B300010000000000000002 /* TerminalSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalSession.swift; sourceTree = "<group>"; };
+		B5B300010000000000000030 /* sbx */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = sbx; sourceTree = "<group>"; };
 		B5B300010000000000000031 /* sb-gen.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = "sb-gen.py"; sourceTree = "<group>"; };
-		B5B300010000000000000032 /* sbx_output.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = "sbx_output.py"; sourceTree = "<group>"; };
-		B5B300010000000000000033 /* xray_config.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = "xray_config.py"; sourceTree = "<group>"; };
-		B5B300010000000000000034 /* xray_probe.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = "xray_probe.py"; sourceTree = "<group>"; };
-		B5B300010000000000000035 /* xray_status.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = "xray_status.py"; sourceTree = "<group>"; };
+		B5B300010000000000000032 /* sbx_output.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = sbx_output.py; sourceTree = "<group>"; };
+		B5B300010000000000000033 /* xray_config.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = xray_config.py; sourceTree = "<group>"; };
+		B5B300010000000000000034 /* xray_probe.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = xray_probe.py; sourceTree = "<group>"; };
+		B5B300010000000000000035 /* xray_status.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = xray_status.py; sourceTree = "<group>"; };
+		B5B300010000000000000038 /* xray_macos.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = xray_macos.py; sourceTree = "<group>"; };
+		B5B300010000000000000061 /* retro-tv-svgrepo-com.svg */ = {isa = PBXFileReference; lastKnownFileType = image.svg; name = "retro-tv-svgrepo-com.svg"; path = "assets/retro-tv-svgrepo-com.svg"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
 		137FB27E30030001001B39C4 = {
 			isa = PBXGroup;
 			children = (
+				2C254DC830E7E7F5006639D6 /* sbx.xcassets */,
 				137FB28930030001001B39C4 /* sbx */,
-				B5B300010000000000000000 /* ProbeService.swift */,
-				B5B300010000000000000020 /* Helper */,
 				B5B300010000000000000036 /* CLI */,
 				137FB28830030001001B39C4 /* Products */,
 			);
@@ -113,7 +80,6 @@
 			isa = PBXGroup;
 			children = (
 				137FB28730030001001B39C4 /* sbx.app */,
-				B5B300010000000000000006 /* io.github.vahn-gh.sbx.helper */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -125,21 +91,12 @@
 				137FB29530030001001B39C4 /* TerminalPanel.swift */,
 				137FB29B30030001001B39C4 /* TerminalStatus.swift */,
 				B5B300010000000000000001 /* ProbeProgress.swift */,
-				B5B300010000000000000002 /* TunnelTests.swift */,
+				B5B300010000000000000002 /* TerminalSession.swift */,
 				137FB29930030002001B39C4 /* Setup.command */,
 				137FB29730030001001B39C4 /* top-view-surface-made-metal.jpg */,
+				B5B300010000000000000061 /* retro-tv-svgrepo-com.svg */,
 			);
 			path = sbx;
-			sourceTree = "<group>";
-		};
-		B5B300010000000000000020 /* Helper */ = {
-			isa = PBXGroup;
-			children = (
-				B5B300010000000000000003 /* ProbePolicy.swift */,
-				B5B300010000000000000004 /* main.swift */,
-				B5B300010000000000000005 /* io.github.vahn-gh.sbx.helper.plist */,
-			);
-			path = Helper;
 			sourceTree = "<group>";
 		};
 		B5B300010000000000000036 /* CLI */ = {
@@ -151,9 +108,10 @@
 				B5B300010000000000000033 /* xray_config.py */,
 				B5B300010000000000000034 /* xray_probe.py */,
 				B5B300010000000000000035 /* xray_status.py */,
+				B5B300010000000000000038 /* xray_macos.py */,
 			);
 			name = CLI;
-			path = "../..";
+			path = ../..;
 			sourceTree = SOURCE_ROOT;
 		};
 /* End PBXGroup section */
@@ -166,29 +124,15 @@
 				137FB28330030001001B39C4 /* Sources */,
 				137FB29930030001001B39C4 /* Resources */,
 				B5B300010000000000000037 /* Bundle CLI */,
-				B5B300010000000000000023 /* Embed Helper */,
-				B5B300010000000000000024 /* Embed LaunchDaemon */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				B5B300010000000000000025 /* PBXTargetDependency */,
 			);
 			name = sbx;
 			productName = sbx;
 			productReference = 137FB28730030001001B39C4 /* sbx.app */;
 			productType = "com.apple.product-type.application";
-		};
-		B5B300010000000000000022 /* SBXHelper */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = B5B300010000000000000026;
-			buildPhases = (B5B300010000000000000027 /* Sources */, );
-			buildRules = ();
-			dependencies = ();
-			name = SBXHelper;
-			productName = io.github.vahn-gh.sbx.helper;
-			productReference = B5B300010000000000000006 /* io.github.vahn-gh.sbx.helper */;
-			productType = "com.apple.product-type.tool";
 		};
 /* End PBXNativeTarget section */
 
@@ -211,7 +155,6 @@
 			projectRoot = "";
 			targets = (
 				137FB28630030001001B39C4 /* sbx */,
-				B5B300010000000000000022 /* SBXHelper */,
 			);
 		};
 /* End PBXProject section */
@@ -222,6 +165,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				137FB29830030001001B39C4 /* top-view-surface-made-metal.jpg in Resources */,
+				2C254DC930E7E7F5006639D6 /* sbx.xcassets in Resources */,
+				B5B300010000000000000060 /* retro-tv-svgrepo-com.svg in Resources */,
 				137FB29A30030001001B39C4 /* Setup.command in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -236,31 +181,12 @@
 				137FB28B30030001001B39C4 /* SBXApp.swift in Sources */,
 				137FB29630030001001B39C4 /* TerminalPanel.swift in Sources */,
 				137FB29C30030001001B39C4 /* TerminalStatus.swift in Sources */,
-				B5B300010000000000000010 /* ProbeService.swift in Sources */,
 				B5B300010000000000000011 /* ProbeProgress.swift in Sources */,
-				B5B300010000000000000012 /* TunnelTests.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		B5B300010000000000000027 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				B5B300010000000000000017 /* ProbeService.swift in Sources */,
-				B5B300010000000000000013 /* ProbePolicy.swift in Sources */,
-				B5B300010000000000000014 /* main.swift in Sources */,
+				B5B300010000000000000012 /* TerminalSession.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
-
-/* Begin PBXTargetDependency section */
-		B5B300010000000000000025 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = B5B300010000000000000022 /* SBXHelper */;
-			targetProxy = B5B300010000000000000021;
-		};
-/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		137FB29030030001001B39C4 /* Debug */ = {
@@ -292,10 +218,13 @@
 		137FB29330030001001B39C4 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Box;
 				INFOPLIST_KEY_LSUIElement = YES;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "io.github.vahn-gh.sbx";
@@ -308,45 +237,18 @@
 		137FB29430030001001B39C4 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Box;
 				INFOPLIST_KEY_LSUIElement = YES;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "io.github.vahn-gh.sbx";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
-				SWIFT_VERSION = 5.0;
-			};
-			name = Release;
-		};
-		B5B300010000000000000028 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.vahn-gh.sbx.helper;
-				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-			};
-			name = Debug;
-		};
-		B5B300010000000000000029 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.vahn-gh.sbx.helper;
-				PRODUCT_NAME = "$(PRODUCT_BUNDLE_IDENTIFIER)";
-				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -368,15 +270,6 @@
 			buildConfigurations = (
 				137FB29330030001001B39C4 /* Debug */,
 				137FB29430030001001B39C4 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		B5B300010000000000000026 /* Build configuration list for SBXHelper */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				B5B300010000000000000028 /* Debug */,
-				B5B300010000000000000029 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

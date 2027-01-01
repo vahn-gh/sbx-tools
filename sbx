@@ -431,11 +431,11 @@ case "${1:-}" in
     country=""
     protocol=""
     jsonl=0
-    config_stdin=0
+    app_config_id=""
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --jsonl) jsonl=1; shift; continue ;;
-        --config-stdin) config_stdin=1; shift; continue ;;
+        --app-config-id=*) app_config_id=${1#*=}; shift; continue ;;
       esac
       option="${1%%=*}"
       if [[ "$1" == *=* ]]; then
@@ -465,17 +465,17 @@ case "${1:-}" in
       esac
     done
 
-    if (( jsonl || config_stdin )); then
+    if (( jsonl )) || [[ -n $app_config_id ]]; then
       if [[ $CORE != xray || $jsonl != 1 || $retries != 0 ]]; then
         log 'Error: streaming requires sbx ls --core xray --jsonl without retries'
         exit 1
       fi
       script=$(realpath "$0")
       probe_args=(python3 -B "${script%/*}/xray_probe.py" "$country" "$protocol" 0 "$JOBS" "$CURL_MAX" "$TEST_URL" --jsonl)
-      if (( config_stdin )); then
-        # The macOS helper has already dropped privileges. Never fall back to sudo here.
-        [[ $EUID != 0 ]] || exit 1
-        exec "${probe_args[@]}"
+      if [[ -n $app_config_id ]]; then
+        [[ $EUID != 0 && $(uname -s) == Darwin ]] || exit 1
+        prefix=$(brew --prefix)
+        exec "${probe_args[@]}" --app-config "$prefix/etc/xray/config.json" "$app_config_id"
       fi
       xray_read_config | as_user "${probe_args[@]}"
       exit
@@ -527,6 +527,14 @@ case "${1:-}" in
     ;;
 
   use)
+    # App-only selection: keep tags opaque, even "auto" or option-like names.
+    if [[ $CORE == xray && $# == 3 && $2 == --config-id=* && $3 == --exact=* && $(uname -s) == Darwin ]]; then
+      script=$(realpath "$0")
+      prefix=$(brew --prefix)
+      export PATH="$prefix/opt/xray/bin:$PATH"
+      exec python3 -B "${script%/*}/xray_status.py" --select "$prefix/etc/xray/config.json" "$XRAY_API" "${2#*=}" "${3#*=}"
+    fi
+
     if [[ $# -ne 2 || -z "$2" ]]; then
       log "Usage: sbx use <name> [--core xray|sing-box]"
       exit 1

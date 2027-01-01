@@ -1,11 +1,12 @@
-import ServiceManagement
 import SwiftUI
 
 struct TerminalPanel: View {
-    @ObservedObject var tests: TunnelTests
-    @State private var status = TerminalStatus.checking
+    @ObservedObject var session: TerminalSession
+    private var status: TerminalStatus { session.status }
     @State private var opening = false
     @State private var launchFailed = false
+    @State private var showPowerHelp = false
+    @State private var showingTestOptions = false
     private let script = Bundle.main.url(forResource: "Setup", withExtension: "command")
 
     var body: some View {
@@ -34,23 +35,34 @@ struct TerminalPanel: View {
                     colors: [.white.opacity(0.25), .black.opacity(0.8)],
                     startPoint: .top, endPoint: .bottom), lineWidth: 3)
         }
-        .task { await refreshStatus() }
-        .onChange(of: tests.progress?.phase) { phase in
-            if phase == .complete || phase == .interrupted {
-                Task { await refreshStatus(showLoading: false) }
-            }
-        }
+        .task { await session.refresh() }
     }
 
     private var screen: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("sbx")
+                Text(showingTestOptions ? "TEST OPTIONS" : "sbx")
 
                 if case .ready(let snapshot) = status {
+                    if !showingTestOptions && session.progress?.canSort == true {
+                        Button {
+                            session.pingOrder.cycle()
+                        } label: {
+                            Text(session.pingOrder.label)
+                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .contentShape(Rectangle())
+                                .overlay { RoundedRectangle(cornerRadius: 3).stroke() }
+                        }
+                        .buttonStyle(.plain)
+                        .help("Sort by ping: fastest first, slowest first, then original order")
+                    }
+
                     Spacer()
-                    Text(verbatim: "CORE \(snapshot.core.label)  TUN \(snapshot.tun.label)")
+                    Text(verbatim: "CORE \(snapshot.core.label)  TUN \(snapshot.tun.tunLabel)")
                         .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .help(snapshot.tun.tunExplanation)
                 }
             }
 
@@ -59,33 +71,54 @@ struct TerminalPanel: View {
                 Text("Checking status…")
             case .needsSetup:
                 setupPrompt(
-                    "Set up sbx in Terminal and register a helper to test protected tunnels.",
+                    "Set up sbx in Terminal to connect and test tunnels.",
                     button: "Set Up")
             case .unavailable:
                 Text("Couldn’t read Xray status.")
                 screenButton("Retry") {
-                    Task { await refreshStatus() }
+                    Task { await session.refresh() }
                 }
+            case .ready(let snapshot) where showingTestOptions:
+                TestOptionsScreen(
+                    options: ProbeOptions(
+                        names: snapshot.tunnels ?? [],
+                        filters: session.progress?.filters ?? ProbeFilters()),
+                    back: { showingTestOptions = false },
+                    start: { names, filters in
+                        showingTestOptions = false
+                        session.testTunnels(names: names, filters: filters)
+                    })
             case .ready(let snapshot):
-                if let current = snapshot.current {
+                if snapshot.core == .off, let next = session.control.next {
+                    Text(verbatim: "NEXT  \(next)").lineLimit(1).truncationMode(.middle)
+                } else if let current = snapshot.current {
                     Text(verbatim: "\(current.mode.rawValue.uppercased())  \(current.name)")
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .help(current.name)
                 } else {
                     Text(snapshot.core == .off ? "No active server" : "Selection unavailable")
                 }
 
-                if let tunnels = snapshot.tunnels, let configID = snapshot.configID {
+                actions(snapshot)
+
+                if showPowerHelp, let reason = session.powerBlocker, session.control.action == nil {
+                    Text(reason).font(.system(size: 12, design: .monospaced))
+                }
+
+                if let tunnels = snapshot.tunnels, snapshot.configID != nil {
                     if tunnels.isEmpty {
                         Text("No tunnels")
                     } else {
-                        testControls(configID, tunnels: tunnels)
                         TunnelList(
-                            tunnels: tunnels, current: snapshot.current?.name,
-                            progress: tests.progress)
+                            tunnels: session.progress?.ordered(tunnels, by: session.pingOrder)
+                                ?? tunnels,
+                            current: snapshot.current?.name,
+                            next: snapshot.core == .off ? session.control.next : nil,
+                            progress: session.progress,
+                            canChoose: !session.busy && snapshot.core != .unknown,
+                            choose: session.choose)
                     }
-                } else {
+                } else if !session.busy, session.control.failure != .missingService {
                     setupPrompt("Tunnel list unavailable or out of date.", button: "Refresh List")
                 }
             }
@@ -94,33 +127,32 @@ struct TerminalPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func testControls(_ configID: String, tunnels: [String]) -> some View {
+    private func actions(_ snapshot: XrayStatus) -> some View {
         HStack(spacing: 8) {
-            switch tests.access {
-            case .install:
-                Text("Move sbx.app to /Applications to test.")
-            case .enable:
-                Text(tests.registrationFailed ? "Registration failed" : "Allow tunnel tests")
+            if let action = session.control.action {
+                Text(action.label)
+            } else if session.control.failure == .missingService {
+                setupPrompt("Xray service not installed.", button: "Set Up")
+            } else if let failure = session.control.failure {
+                Text(failure.rawValue)
                 Spacer()
-                screenButton("Enable Helper") { tests.enableHelper() }
-            case .approve:
-                Text("Allow sbx in Login Items")
+                screenButton("Refresh") { Task { await session.refresh(dismissFailure: true) } }
+            } else if session.progress?.phase == .stale {
+                Text("Config changed")
                 Spacer()
-                screenButton("Settings") { SMAppService.openSystemSettingsLoginItems() }
-            case .unavailable:
-                Text("Helper unavailable. Check installation.")
-            case .ready:
-                if let progress = tests.progress {
+                screenButton("Refresh") { Task { await session.refresh() } }
+            } else {
+                if snapshot.core == .unknown && !session.busy {
+                    screenButton("Refresh") { Task { await session.refresh() } }
+                } else if let progress = session.progress {
                     Text(verbatim: progress.summary)
                 }
 
                 Spacer()
 
-                if tests.progress?.phase == .stale {
-                    screenButton("Refresh") { Task { await refreshStatus() } }
-                } else if tests.progress?.phase.active != true {
-                    screenButton(tests.progress == nil ? "Test All" : "Retest") {
-                        tests.start(configID: configID, tunnels: tunnels)
+                if !session.busy, snapshot.configID != nil, snapshot.tunnels?.isEmpty == false {
+                    screenButton(session.progress == nil ? "Test" : "Retest") {
+                        showingTestOptions = true
                     }
                 }
             }
@@ -138,38 +170,6 @@ struct TerminalPanel: View {
         .disabled(opening)
     }
 
-    private func screenButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(verbatim: title)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
-                .overlay { RoundedRectangle(cornerRadius: 4).stroke() }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func refreshStatus(showLoading: Bool = true) async {
-        guard let script else {
-            status = .unavailable
-
-            return
-        }
-
-        if showLoading {
-            status = .checking
-        }
-
-        tests.refreshAccess()
-        let updated = await TerminalStatus.load(from: script)
-        guard !Task.isCancelled else { return }
-
-        if case .ready(let snapshot) = updated {
-            tests.discardStaleResults(for: snapshot.configID)
-        }
-
-        status = updated
-    }
-
     private func openSetup() async {
         let workspace = NSWorkspace.shared
         guard let script,
@@ -184,12 +184,12 @@ struct TerminalPanel: View {
         launchFailed = false
         defer { opening = false }
 
-        if case .needsSetup = status {
-            tests.enableHelper()
-        }
-
         do {
             try await workspace.open([script], withApplicationAt: terminal, configuration: .init())
+
+            if session.control.failure == .missingService {
+                session.dismissFailure()
+            }
         } catch {
             launchFailed = true
         }
@@ -203,14 +203,31 @@ struct TerminalPanel: View {
     }
 
     private var controls: some View {
-        VStack(spacing: 18) {
-            lamp(.green, label: "CONNECTED", lit: false)
-            lamp(.yellow, label: "CONNECTING", lit: false)
-            lamp(.red, label: "ERROR", lit: false)
-            powerButton(isOn: false)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Power unavailable")
-                .disabled(true)
+        let snapshot = status.snapshot
+        let running = snapshot?.core == .on
+        let pending = session.control.action != nil
+        let failed = session.control.failure != nil
+        let powerLabel = running ? "Stop Xray" : "Start Xray"
+        let blocker = showingTestOptions ? "Go back to use Power." : session.powerBlocker
+
+        return VStack(spacing: 18) {
+            lamp(
+                .green, label: "CONNECTED",
+                lit: running && snapshot?.current != nil && !pending && !failed)
+            lamp(.yellow, label: "CONNECTING", lit: pending)
+            lamp(.red, label: "ERROR", lit: failed)
+            Button {
+                session.togglePower()
+                showPowerHelp = session.control.action == nil && session.powerBlocker != nil
+            } label: {
+                powerButton(isOn: running)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(showingTestOptions)
+            .opacity(blocker == nil ? 1 : 0.6)
+            .accessibilityLabel(powerLabel)
+            .help(blocker ?? powerLabel)
         }
         .frame(width: 100)
         .foregroundStyle(Color(white: 0.6))
@@ -302,57 +319,176 @@ struct TerminalPanel: View {
                 .tracking(0.6)
                 .opacity(0.5)
         }
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     private let housing = RoundedRectangle(cornerRadius: 40, style: .circular)
 }
 
-private struct TunnelList: View {
-    let tunnels: [String]
-    let current: String?
-    let progress: ProbeProgress?
+private func screenButton(_ title: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        Text(verbatim: title)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .overlay { RoundedRectangle(cornerRadius: 4).stroke() }
+    }
+    .buttonStyle(.plain)
+}
+
+private struct TestOptionsScreen: View {
+    @State var options: ProbeOptions
+    let back: () -> Void
+    let start: ([String], ProbeFilters) -> Void
+
+    var body: some View {
+        let matches = options.matchingNames
+
+        return VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                screenButton("Back", action: back)
+                screenButton("Reset") { options.filters = ProbeFilters() }
+                Spacer()
+                screenButton("Start (\(matches.count))") {
+                    start(matches, options.filters)
+                }
+                .disabled(matches.isEmpty)
+                .opacity(matches.isEmpty ? 0.45 : 1)
+            }
+
+            CRTScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    choices(
+                        "PROTOCOLS", options.protocols, selection: $options.filters.protocols,
+                        width: 96)
+                    choices(
+                        "COUNTRIES", options.countries, selection: $options.filters.countries,
+                        width: 58)
+                }
+            }
+        }
+        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+    }
+
+    private func choices(
+        _ title: String, _ values: [String], selection: Binding<Set<String>>, width: CGFloat
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: width), spacing: 6)], spacing: 6) {
+                ForEach(["All"] + values, id: \.self) { value in
+                    let selected =
+                        value == "All"
+                        ? selection.wrappedValue.isEmpty : selection.wrappedValue.contains(value)
+                    Button {
+                        if value == "All" {
+                            selection.wrappedValue.removeAll()
+                        } else if selected {
+                            selection.wrappedValue.remove(value)
+                        } else {
+                            selection.wrappedValue.insert(value)
+                        }
+                    } label: {
+                        Text(verbatim: value)
+                            .frame(maxWidth: .infinity, minHeight: 24)
+                            .background(Color.green.opacity(selected ? 0.32 : 0))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 3).stroke().opacity(
+                                    selected ? 1 : 0.4)
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+        }
+    }
+}
+
+private struct CRTScrollView<Content: View>: View {
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
         GeometryReader { viewport in
             ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(tunnels, id: \.self) { name in
-                        HStack(spacing: 6) {
-                            Text(verbatim: name == current ? "▶" : " ")
-                            Text(verbatim: name)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer(minLength: 0)
-
-                            if let progress, progress.phase != .stale {
-                                let pending = progress.phase.active ? "PENDING" : "—"
-                                Text(verbatim: progress.results[name] ?? pending)
-                                    .fixedSize()
+                content()
+                    .padding(.trailing, 10)
+                    .overlay(alignment: .topTrailing) {
+                        GeometryReader { content in
+                            if content.size.height > viewport.size.height {
+                                let scale = viewport.size.height / content.size.height
+                                let offset = -content.frame(in: .named("crtScroll")).minY
+                                Capsule()
+                                    .frame(width: 3, height: viewport.size.height * scale)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                    .offset(y: offset + offset * scale)
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
-                        .background(name == current ? Color.green.opacity(0.32) : .clear)
-                        .help(name)
+                        .allowsHitTesting(false)
                     }
-                }
-                .padding(.trailing, 10)
-                .overlay(alignment: .topTrailing) {
-                    GeometryReader { content in
-                        if content.size.height > viewport.size.height {
-                            let scale = viewport.size.height / content.size.height
-                            let offset = -content.frame(in: .named("tunnels")).minY
-                            Capsule()
-                                .frame(width: 3, height: viewport.size.height * scale)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                                .offset(y: offset + offset * scale)
-                        }
+            }
+            .coordinateSpace(name: "crtScroll")
+        }
+    }
+}
+
+private struct TunnelList: View {
+    let tunnels: [String]
+    let current: String?
+    let next: String?
+    let progress: ProbeProgress?
+    let canChoose: Bool
+    let choose: (String) -> Void
+
+    private var selection: String? { next ?? current }
+
+    var body: some View {
+        ScrollViewReader { reader in
+            CRTScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(tunnels, id: \.self) { name in
+                        row(name).id(name)
                     }
-                    .allowsHitTesting(false)
                 }
             }
-            .coordinateSpace(name: "tunnels")
+            .onAppear { revealSelection(in: reader) }
+            .onChange(of: selection) { _ in revealSelection(in: reader) }
+            .onChange(of: tunnels) { _ in revealSelection(in: reader) }
         }
+    }
+
+    private func revealSelection(in reader: ScrollViewProxy) {
+        guard let selection, tunnels.contains(selection) else { return }
+        reader.scrollTo(selection, anchor: .center)
+    }
+
+    private func row(_ name: String) -> some View {
+        Button {
+            choose(name)
+        } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if name == selection {
+                    Text(verbatim: name == next ? "▷" : "▶")
+                }
+
+                if let progress, progress.phase != .stale {
+                    Text(verbatim: progress.label(for: name))
+                        .fixedSize()
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(name == current ? Color.green.opacity(0.32) : .clear)
+        .disabled(!canChoose)
     }
 }
 

@@ -1,0 +1,10 @@
+- [ ] resolve TUN issue, rn it constantly shows ?
+- [ ] ping sorting sorts results in a weird way, aka FAILED sometimes in between of pinged results. Make it same way as Throne has with ping from lowest to highest meaning failed at the bottom, otherwise failed at the top and lowest ping at the bottom (no need to constantly keep failed at the bottom)
+- [ ] tested and retest buttons should be inside scrollable view
+- [ ] remove sbx title and just leave ping but without borders only with the arrow
+- [ ] lower inner padding for test/retest buttons
+- [ ] remove the slice about testing and publishing screenshots
+- [ ] power change failed
+- [ ] implement logging
+- [ ] remove connecting lamp and instead add TUN lamp which will be constantly on if tun is on otherwise constantly off until it's turned on
+- [ ] find a way to turn on and off tun

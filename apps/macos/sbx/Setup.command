@@ -1,5 +1,5 @@
 #!/bin/bash
-# Only Terminal.app runs setup. Status and helper probes never enter interactive setup.
+# Only Terminal.app runs setup. Routine operations never enter interactive setup.
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 unset SBX_XRAY_API
@@ -85,8 +85,8 @@ configure_xray() {
     fi | "$cli" start /dev/stdin --core xray --mode "$mode" --country "$country"
 }
 
-if [[ ${1:-} == --status || ${1:-} == --check || ${1:-} == --probe ]]; then
-    [[ -f "$marker" ]] || exit 10
+if (( $# )); then
+    [[ $EUID != 0 && -f "$marker" ]] || exit 10
     brew=$(command -v brew) || exit 10
     prefix=${brew%/bin/brew}
     check_tools
@@ -94,11 +94,15 @@ if [[ ${1:-} == --status || ${1:-} == --check || ${1:-} == --probe ]]; then
     case "$1" in
         --check) exit 0 ;;
         --status) exec "$cli" status --json --core xray ;;
-        --probe)
-            [[ $EUID != 0 ]] || exit 10
-            export PATH="$prefix/opt/xray/bin:$PATH"
-            exec "$cli" ls --core xray --jsonl --config-stdin
+        --select) exec "$cli" use --core xray "--config-id=$2" "--exact=$3" ;;
+        --start|--stop)
+            exec python3 -B "$cli_dir/xray_macos.py" "$1" "$prefix/etc/xray/config.json" "${2:-}"
             ;;
+        --probe)
+            export PATH="$prefix/opt/xray/bin:$PATH"
+            exec "$cli" ls --core xray --jsonl "--app-config-id=$2"
+            ;;
+        *) exit 1 ;;
     esac
 fi
 
@@ -121,8 +125,7 @@ fi
 
 mkdir -p "$support"
 config="$prefix/etc/xray/config.json"
-if [[ -f "$marker" && -f "$config" ]]; then
-    # Refresh must never start a stopped service or replace the configuration.
+if [[ -f "$marker" && -f "$config" && -f /Library/LaunchDaemons/homebrew.mxcl.xray.plist ]]; then
     confirm 'Read the Xray config and refresh the private tunnel list? This may require administrator permission.'
     read_config | python3 -B "$status_script" --index "$config"
     echo 'Tunnel list refreshed. Reopen sbx from the menu bar.'

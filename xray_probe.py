@@ -150,6 +150,7 @@ def main():
     parser.add_argument("timeout", type=float)
     parser.add_argument("url")
     parser.add_argument("--jsonl", action="store_true")
+    parser.add_argument("--app-config", nargs=2, metavar=("PATH", "ID"))
     args = parser.parse_args()
 
     if args.jsonl:
@@ -159,9 +160,25 @@ def main():
         parser.error("set JOBS to a non-negative integer and CURL_MAX to a positive timeout")
 
     try:
-        config = json.load(sys.stdin)
-        nodes = [node for node in config["outbounds"] if node["tag"] != "direct"
-                 and matches(node, args.country.lower(), args.protocol.lower())]
+        if args.app_config:
+            from xray_macos import read_probe_config
+
+            names = json.load(sys.stdin)
+
+            if not isinstance(names, list) or not names or not all(isinstance(name, str) for name in names):
+                raise ValueError("Invalid tunnel selection")
+
+            selected = set(names)
+            config = read_probe_config(*args.app_config)
+            nodes = [node for node in config["outbounds"]
+                     if node["tag"] != "direct" and node["tag"] in selected]
+
+            if len(nodes) != len(selected):
+                return 12
+        else:
+            config = json.load(sys.stdin)
+            nodes = [node for node in config["outbounds"] if node["tag"] != "direct"
+                     and matches(node, args.country.lower(), args.protocol.lower())]
 
         if not nodes:
             raise RuntimeError("no matching Xray servers")
