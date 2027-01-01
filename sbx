@@ -4,6 +4,7 @@
 # sbx ls [--country CC] [--protocol NAME] [--retries N] - test matching servers, sorted by latency
 # sbx use <name>    - switch by name or use "auto" for automatic selection
 # sbx now           - show the current server
+# sbx status --json - read Xray status and configured tunnels without testing (macOS)
 # Any command accepts --core xray|sing-box (overrides SBX_CORE; default: xray)
 # env: SBX_CORE=xray JOBS=16 DELAY_TIMEOUT_MS=15000
 
@@ -413,6 +414,17 @@ case "${1:-}" in
     log "Finish: stopped $CORE"
     ;;
 
+  status)
+    if [[ $# -ne 2 || ${2:-} != --json || $CORE != xray || $(uname -s) != Darwin ]]; then
+      log "Usage: sbx status --json --core xray (macOS only)"
+      exit 1
+    fi
+    script=$(realpath "$0")
+    prefix=$(brew --prefix)
+    export PATH="$prefix/opt/xray/bin:$PATH"
+    exec python3 -B "${script%/*}/xray_status.py" "$prefix/etc/xray/config.json" "$XRAY_API"
+    ;;
+
   ls)
     shift
     retries=0
@@ -549,6 +561,6 @@ case "${1:-}" in
     ;;
 
   *)
-    sed -n '2,8p' "$0"
+    sed -n '2,9p' "$0"
     ;;
 esac

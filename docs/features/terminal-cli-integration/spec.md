@@ -33,10 +33,16 @@ Let users start first-time setup from the macOS menu bar app without typing comm
 
 None. Use Xcode's bundled `swift-format` for changed Swift files.
 
+## Review and verification
+
+- For the remaining slices, pause for code review. Limit verification to linting and isolated unit tests with synthetic data. Do not build or launch apps, run setup, query the live proxy, probe tunnels, or change services or routing.
+- Defer functional, UI, integration, and end-to-end checks to the final slice. Prepare a checklist then; wait for separate approval before running anything beyond lint and unit tests. Include setup and retry, panel reopen and status, probe progress, and connection controls.
+- Do not control the mouse or keyboard, automate the desktop, take screenshots, or record the screen at any stage.
+
 ## Slices
 
 1. [Add the Set Up button and interactive Terminal.app script to install `sbx` and missing dependencies, configure `sbx`, and support retries.](slices/01-first-time-setup.md)
-2. Add machine-readable Xray service status and tunnel listing to `sbx`; show them in the panel instead of mock data.
+2. [Add machine-readable Xray service status and tunnel listing to `sbx`; show them in the panel instead of mock data.](slices/02-status-and-tunnels.md)
 3. Stream real probe results to the panel and replace simulated test progress.
 4. Wire up authorized start/stop and server selection; refresh the indicators from observed state.
 

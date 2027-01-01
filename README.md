@@ -216,13 +216,21 @@ For another country, replace `ru` in both filenames. Xray uses its own `geoip.da
 
 ## Optional: run the macOS menu bar app
 
-Build the menu bar app with Xcode on macOS 13 or later. You don't need an Apple developer account or a separate CLI installation to get started.
+Build the menu bar app with Xcode on macOS 13 or later. You don't need an Apple developer account.
+
+**Development builds:** The installer currently pins a CLI revision that predates `status`. To use the tunnel list before the pin is updated, link this checkout’s `sbx` into `~/.local/bin` as described under **Run sbx from any folder** below. Keep its Python files together and don't overwrite an existing installation.
 
 1. Open [`apps/macos/sbx.xcodeproj`](apps/macos/sbx.xcodeproj) in Xcode. Select **sbx** and **My Mac**, then press **⌘R**.
 2. Click the gears in the menu bar, then **Set Up** inside the green screen. [Setup](apps/macos/sbx/Setup.command) continues in Terminal even after the panel closes. No commands to type.
 3. Review the prompts before approving installation of missing tools. Setup reuses an existing `sbx` in `~/.local/bin` or a standard Homebrew bin directory, or installs a pinned copy under `~/Library/Application Support/sbx/`. It doesn't change your shell profile.
 4. Setup checks for an existing sbx-managed Xray config. For a new connection, choose [TUN or proxy mode](#connect-for-the-first-time) and a [country bypass](#bypass-sites-in-one-country), then enter your subscription URL or absolute file path at the hidden prompt. **Starting Xray enables it at boot.** Setup backs up any config it replaces under `~/Library/Application Support/sbx/`. Treat backups as private.
-5. Reopen the panel after Terminal reports success. If you cancel or setup fails, click **Set Up** to retry. **Setup complete** means setup was verified, not that Xray is currently running. The lamps and power button are inactive for now. Use [`sbx stop`](#disconnect-or-refresh-your-subscription) from the CLI directory to disconnect; quitting the app does not stop Xray.
+5. Reopen the panel after Terminal reports success. If you cancel or setup fails, click **Set Up** to retry. **Update CLI** opens Terminal if the installed CLI lacks status support. It won't overwrite a user-managed copy.
+
+Each opening reads `./sbx status --json --core xray`. The panel marks the current manual, automatic, or fallback server. `CORE` reports Xray service state and `TUN` reports the service's tunnel interface. `?` means the state couldn't be verified. Neither indicator proves that an app's traffic uses the proxy.
+
+Setup saves just tunnel names, the fallback name, and config file metadata in a private `~/Library/Application Support/sbx/tunnels.json`. The list remains available when Xray stops. After a config change, **Refresh List** may request administrator permission in Terminal to rebuild this index. It doesn't start Xray, replace the config, or test tunnels.
+
+The lamps and power button are inactive for now. Use [`sbx stop`](#disconnect-or-refresh-your-subscription) from the CLI directory to disconnect; quitting the app does not stop Xray.
 
 ## Advanced reference
 

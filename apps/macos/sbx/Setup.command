@@ -1,24 +1,28 @@
 #!/bin/bash
-# Terminal.app runs setup interactively. The panel only runs the read-only --check.
+# Only Terminal.app runs setup. The panel requests read-only status.
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 unset SBX_XRAY_API
 support="$HOME/Library/Application Support/sbx"
 marker="$support/setup-complete"
+# TODO: pin the first published revision with xray_status.py before releasing the app.
 revision=8f654b6fd5f3b7de5b3b1afeb1b6173e7f73968f
 checkout="$support/cli-$revision"
 
 find_cli() {
     local candidate dir
+    cli=
     for candidate in "$HOME/.local/bin/sbx" /opt/homebrew/bin/sbx /usr/local/bin/sbx "$checkout/sbx"; do
         [[ -x "$candidate" && -f "$candidate" ]] || continue
         dir=$(dirname "$(realpath "$candidate")")
         if [[ -r "$dir/sb-gen.py" && -r "$dir/sbx_output.py" && -r "$dir/xray_config.py" && -r "$dir/xray_probe.py" ]]; then
             cli=$candidate
-            return 0
+            status_script="$dir/xray_status.py"
+            # Prefer a compatible installation, including an app-managed update.
+            [[ -r "$status_script" ]] && return 0
         fi
     done
-    return 1
+    [[ -n $cli ]]
 }
 
 has_tool() {
@@ -108,14 +112,16 @@ configure_xray() {
     fi | "$cli" start /dev/stdin --core xray --mode "$mode" --country "$country"
 }
 
-if [[ ${1:-} == --check ]]; then
-    [[ -f "$marker" ]] || exit 1
-    brew=$(command -v brew)
+if [[ ${1:-} == --status || ${1:-} == --check ]]; then
+    [[ -f "$marker" ]] || exit 10
+    brew=$(command -v brew) || exit 10
     prefix=${brew%/bin/brew}
     check_tools
-    [[ ${#missing[@]} == 0 && -f "$prefix/etc/xray/config.json" ]] || exit 1
-    find_cli
-    exit 0
+    [[ ${#missing[@]} == 0 && -f "$prefix/etc/xray/config.json" ]] || exit 10
+    find_cli || exit 10
+    [[ $1 == --check ]] && exit 0
+    [[ -r "$status_script" ]] || exit 11
+    exec "$cli" status --json --core xray
 fi
 
 trap 'if [[ $? != 0 ]]; then echo "Setup incomplete. Reopen sbx and click Set Up to retry."; fi' EXIT
@@ -136,8 +142,23 @@ if (( ${#missing[@]} )); then
 fi
 
 mkdir -p "$support"
-find_cli || install_cli
+if ! find_cli || [[ ! -r "$status_script" && ! -f "$checkout/sbx" ]]; then
+    install_cli
+fi
+
 config="$prefix/etc/xray/config.json"
+if [[ -f "$marker" && -f "$config" ]]; then
+    # Refresh must never start a stopped service or replace the configuration.
+    if [[ ! -r "$status_script" ]]; then
+        echo 'This CLI predates status support. Update the app or link a compatible checkout at ~/.local/bin/sbx.'
+        exit 1
+    fi
+    confirm 'Read the Xray config and refresh the private tunnel list? This may require administrator permission.'
+    read_config | python3 -B "$status_script" --index "$config"
+    echo 'Tunnel list refreshed. Reopen sbx from the menu bar.'
+    exit 0
+fi
+
 managed=false
 if [[ -f "$config" ]]; then
     echo "Checking $config for an existing sbx configuration."
@@ -161,6 +182,9 @@ fi
 # Homebrew can return before the local Xray API begins accepting requests.
 for attempt in {1..10}; do
     if "$cli" now --core xray >/dev/null 2>&1; then
+        if [[ -r "$status_script" ]]; then
+            read_config | python3 -B "$status_script" --index "$config"
+        fi
         touch "$marker"
         echo 'Setup complete. Reopen sbx from the menu bar.'
         exit 0

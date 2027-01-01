@@ -11,6 +11,7 @@
 		137FB29630030001001B39C4 /* TerminalPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137FB29530030001001B39C4 /* TerminalPanel.swift */; };
 		137FB29830030001001B39C4 /* top-view-surface-made-metal.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 137FB29730030001001B39C4 /* top-view-surface-made-metal.jpg */; };
 		137FB29A30030001001B39C4 /* Setup.command in Resources */ = {isa = PBXBuildFile; fileRef = 137FB29930030002001B39C4 /* Setup.command */; };
+		137FB29C30030001001B39C4 /* TerminalStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137FB29B30030001001B39C4 /* TerminalStatus.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -19,6 +20,7 @@
 		137FB29530030001001B39C4 /* TerminalPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPanel.swift; sourceTree = "<group>"; };
 		137FB29730030001001B39C4 /* top-view-surface-made-metal.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = top-view-surface-made-metal.jpg; sourceTree = "<group>"; };
 		137FB29930030002001B39C4 /* Setup.command */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = Setup.command; sourceTree = "<group>"; };
+		137FB29B30030001001B39C4 /* TerminalStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalStatus.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -43,6 +45,7 @@
 			children = (
 				137FB28A30030001001B39C4 /* SBXApp.swift */,
 				137FB29530030001001B39C4 /* TerminalPanel.swift */,
+				137FB29B30030001001B39C4 /* TerminalStatus.swift */,
 				137FB29930030002001B39C4 /* Setup.command */,
 				137FB29730030001001B39C4 /* top-view-surface-made-metal.jpg */,
 			);
@@ -109,6 +112,7 @@
 			files = (
 				137FB28B30030001001B39C4 /* SBXApp.swift in Sources */,
 				137FB29630030001001B39C4 /* TerminalPanel.swift in Sources */,
+				137FB29C30030001001B39C4 /* TerminalStatus.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

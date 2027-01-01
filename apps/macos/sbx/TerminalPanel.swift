@@ -1,16 +1,14 @@
 import SwiftUI
 
 struct TerminalPanel: View {
-    private enum SetupState {
-        case checking, needed, opening, failed, complete
-    }
-
-    @State private var setup = SetupState.checking
+    @State private var status = TerminalStatus.checking
+    @State private var opening = false
+    @State private var launchFailed = false
     private let script = Bundle.main.url(forResource: "Setup", withExtension: "command")
 
     var body: some View {
         HStack(spacing: 0) {
-            setupScreen
+            screen
                 .modifier(CRTScreen())
                 .frame(width: 396)
                 .padding(26)
@@ -34,64 +32,86 @@ struct TerminalPanel: View {
                     colors: [.white.opacity(0.25), .black.opacity(0.8)],
                     startPoint: .top, endPoint: .bottom), lineWidth: 3)
         }
-        .task {
-            guard let script else {
-                setup = .failed
-
-                return
-            }
-
-            setup = await Self.checkSetup(script) ? .complete : .needed
-        }
+        .task { await refreshStatus() }
     }
 
-    private var setupScreen: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("sbx")
+    private var screen: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("sbx")
 
-            switch setup {
-            case .checking:
-                Text("Checking setup…")
-            case .complete:
-                Text("Setup complete")
-            case .needed, .opening, .failed:
-                Text(
-                    setup == .failed
-                        ? "Couldn’t open setup in Terminal. Try again."
-                        : "Install and configure sbx in Terminal."
-                )
-                .font(.system(size: 14, design: .monospaced))
-                Button {
-                    Task { await openSetup() }
-                } label: {
-                    Text("Set Up")
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
-                        .overlay { RoundedRectangle(cornerRadius: 4).stroke() }
+                if case .ready(let snapshot) = status {
+                    Spacer()
+                    Text(verbatim: "CORE \(snapshot.core.label)  TUN \(snapshot.tun.label)")
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 }
-                .buttonStyle(.plain)
-                .disabled(setup == .opening)
+            }
+
+            switch status {
+            case .checking:
+                Text("Checking status…")
+            case .needsSetup:
+                setupPrompt("Install and configure sbx in Terminal.", button: "Set Up")
+            case .needsUpdate:
+                setupPrompt("This CLI needs an update to show tunnels.", button: "Update CLI")
+            case .unavailable:
+                Text("Couldn’t read Xray status.")
+                screenButton("Retry") {
+                    Task { await refreshStatus() }
+                }
+            case .ready(let snapshot):
+                if let current = snapshot.current {
+                    Text(verbatim: "\(current.mode.rawValue.uppercased())  \(current.name)")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(current.name)
+                } else {
+                    Text(snapshot.core == .off ? "No active server" : "Selection unavailable")
+                }
+
+                if let tunnels = snapshot.tunnels {
+                    if tunnels.isEmpty {
+                        Text("No tunnels")
+                    } else {
+                        TunnelList(tunnels: tunnels, current: snapshot.current?.name)
+                    }
+                } else {
+                    setupPrompt("Tunnel list unavailable or out of date.", button: "Refresh List")
+                }
             }
         }
+        .font(.system(size: 14, design: .monospaced))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private static func checkSetup(_ script: URL) async -> Bool {
-        await withCheckedContinuation { continuation in
-            let check = Process()
-            check.executableURL = script
-            check.arguments = ["--check"]
-            check.standardInput = FileHandle.nullDevice
-            check.terminationHandler = { process in
-                continuation.resume(returning: process.terminationStatus == 0)
-            }
-
-            do {
-                try check.run()
-            } catch {
-                continuation.resume(returning: false)
-            }
+    @ViewBuilder
+    private func setupPrompt(_ message: String, button: String) -> some View {
+        Text(launchFailed ? "Couldn’t open setup in Terminal. Try again." : message)
+        screenButton(button) {
+            Task { await openSetup() }
         }
+        .disabled(opening)
+    }
+
+    private func screenButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: title)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .overlay { RoundedRectangle(cornerRadius: 4).stroke() }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func refreshStatus() async {
+        guard let script else {
+            status = .unavailable
+
+            return
+        }
+
+        status = .checking
+        status = await TerminalStatus.load(from: script)
     }
 
     private func openSetup() async {
@@ -99,18 +119,19 @@ struct TerminalPanel: View {
         guard let script,
             let terminal = workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
         else {
-            setup = .failed
+            launchFailed = true
 
             return
         }
 
-        setup = .opening
+        opening = true
+        launchFailed = false
+        defer { opening = false }
 
         do {
             try await workspace.open([script], withApplicationAt: terminal, configuration: .init())
-            setup = .needed
         } catch {
-            setup = .failed
+            launchFailed = true
         }
     }
 
@@ -225,6 +246,46 @@ struct TerminalPanel: View {
     }
 
     private let housing = RoundedRectangle(cornerRadius: 40, style: .circular)
+}
+
+private struct TunnelList: View {
+    let tunnels: [String]
+    let current: String?
+
+    var body: some View {
+        GeometryReader { viewport in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(tunnels, id: \.self) { name in
+                        HStack(spacing: 6) {
+                            Text(verbatim: name == current ? "▶" : " ")
+                            Text(verbatim: name)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                        .background(name == current ? Color.green.opacity(0.32) : .clear)
+                        .help(name)
+                    }
+                }
+                .padding(.trailing, 10)
+                .overlay(alignment: .topTrailing) {
+                    GeometryReader { content in
+                        if content.size.height > viewport.size.height {
+                            let scale = viewport.size.height / content.size.height
+                            let offset = -content.frame(in: .named("tunnels")).minY
+                            Capsule()
+                                .frame(width: 3, height: viewport.size.height * scale)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .offset(y: offset + offset * scale)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .coordinateSpace(name: "tunnels")
+        }
+    }
 }
 
 private struct CRTScreen: ViewModifier {
