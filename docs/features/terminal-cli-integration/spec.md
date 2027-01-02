@@ -47,7 +47,7 @@ Use strict `swift-format` lint for changed Swift files and syntax checks for cha
 1. [Add the Set Up button and interactive Terminal.app script to install missing dependencies, configure `sbx`, and support retries.](slices/01-first-time-setup.md)
 2. [Add machine-readable Xray service status and tunnel listing to `sbx`; show them in the panel instead of mock data.](slices/02-status-and-tunnels.md)
 3. [Bundle the CLI, register the privileged helper, and stream on-demand tunnel test results to the panel.](slices/03-tunnel-tests.md)
-4. Add helper-backed start/stop and wire up server selection; refresh the indicators from observed state.
+4. [Fix power failures, add TUN controls and diagnostics, and refine ping sorting and test controls.](slices/04-power-tun-and-ping.md)
 
 ## Out of scope
 
