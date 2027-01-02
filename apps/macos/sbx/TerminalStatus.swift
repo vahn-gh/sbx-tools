@@ -28,6 +28,7 @@ struct XrayStatus: Decodable {
 
     let core: Indicator
     let tun: Indicator
+    var tunReason: String? = nil
     let tunnels: [String]?
     let configID: String?
     let current: Current?
@@ -66,25 +67,54 @@ enum TerminalStatus {
         return code == 0
     }
 
-    static func changePower(_ action: ConnectionControl.Action) async -> ConnectionControl.Failure?
-    {
+    static func changeService(_ action: ConnectionControl.Action) async -> (
+        failure: ConnectionControl.Failure?, updatedConfig: String?
+    ) {
         let arguments: [String]
+        let fallback: ConnectionControl.Failure
 
         switch action {
-        case .start(let id): arguments = ["--start", id]
-        case .stop: arguments = ["--stop"]
-        case .select: preconditionFailure("Not a power request")
+        case .start(let id):
+            arguments = ["--start", id]
+            fallback = .power
+        case .stop:
+            arguments = ["--stop"]
+            fallback = .power
+        case .tun(let id, let enabled):
+            arguments = [enabled ? "--tun-on" : "--tun-off", id]
+            fallback = .tun
+        case .select:
+            preconditionFailure("Not a service request")
         }
 
         // Allow time for the native administrator dialog before polling status.
-        let (code, _) = await run(arguments, timeout: 125)
+        let (code, output) = await run(arguments, timeout: 125)
 
         switch code {
-        case 0: return nil
-        case 11: return .cancelled
-        case 12: return .stale
-        case 13: return .missingService
-        default: return .power
+        case 0:
+            if case .tun = action {
+                let id = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .newlines)
+
+                return id.isEmpty ? (.tunIndex, nil) : (nil, id)
+            }
+
+            return (nil, nil)
+        case -1: return (.cli, nil)
+        case 11: return (.cancelled, nil)
+        case 12: return (.stale, nil)
+        case 13: return (.missingService, nil)
+        case 15: return (.invalidService, nil)
+        case 16: return (.tunConfig, nil)
+        case 17: return (.tunRestart, nil)
+        case 18: return (.tunRollback, nil)
+        case 19: return (.tunIndex, nil)
+        case 20: return (.enableService, nil)
+        case 21: return (.disableService, nil)
+        case 22: return (.bootstrapService, nil)
+        case 23: return (.bootoutService, nil)
+        case 24: return (.kickstartService, nil)
+        case 25: return (.tunVersion, nil)
+        default: return (fallback, nil)
         }
     }
 
@@ -134,13 +164,24 @@ struct ConnectionControl {
     enum Action {
         case start(String)
         case stop
+        case tun(String, Bool)
         case select(String, String)
 
         var label: String {
             switch self {
             case .start: return "Starting…"
             case .stop: return "Stopping…"
+            case .tun(_, let enabled): return enabled ? "Enabling TUN…" : "Disabling TUN…"
             case .select: return "Switching…"
+            }
+        }
+
+        var operation: String {
+            switch self {
+            case .start: return "Start Xray"
+            case .stop: return "Stop Xray"
+            case .tun(_, let enabled): return enabled ? "Enable TUN" : "Disable TUN"
+            case .select: return "Select tunnel"
             }
         }
     }
@@ -149,7 +190,20 @@ struct ConnectionControl {
         case cancelled = "Authorization cancelled"
         case missingService = "Xray service not installed"
         case stale = "Config changed — refresh"
-        case power = "Power change failed"
+        case power = "Authorization or launchctl failed"
+        case cli = "Bundled CLI unavailable or timed out"
+        case invalidService = "Unexpected Xray service definition"
+        case tun = "TUN authorization or command failed"
+        case tunConfig = "Couldn’t update Xray’s TUN config"
+        case tunRestart = "Xray restart failed; config restored"
+        case tunRollback = "Couldn’t restore Xray config"
+        case tunIndex = "TUN config changed — refresh list"
+        case tunVersion = "TUN needs Xray 26.11.9 or later"
+        case enableService = "launchctl enable failed"
+        case disableService = "launchctl disable failed"
+        case bootstrapService = "launchctl bootstrap failed"
+        case bootoutService = "launchctl bootout failed"
+        case kickstartService = "launchctl kickstart failed"
         case selection = "Switch failed — retry row"
         case timeout = "Unconfirmed — refresh"
     }
@@ -163,6 +217,8 @@ struct ConnectionControl {
     private var nextConfig: String?
     private(set) var action: Action?
     private(set) var failure: Failure?
+
+    var hasError: Bool { failure != nil && failure != .cancelled }
 
     func canPower(_ snapshot: XrayStatus, testing: Bool) -> Bool {
         guard action == nil, !testing else { return false }
@@ -197,6 +253,17 @@ struct ConnectionControl {
         }
     }
 
+    func canToggleTUN(_ snapshot: XrayStatus) -> Bool {
+        action == nil && snapshot.core == .on && snapshot.tun != .unknown
+            && snapshot.configID != nil
+    }
+
+    mutating func beginTUN(_ snapshot: XrayStatus) {
+        guard canToggleTUN(snapshot), let id = snapshot.configID else { return }
+        failure = nil
+        action = .tun(id, snapshot.tun == .off)
+    }
+
     mutating func observe(_ snapshot: XrayStatus) {
         if nextConfig != snapshot.configID || snapshot.core == .on && action == nil {
             next = nil
@@ -204,7 +271,9 @@ struct ConnectionControl {
         }
     }
 
-    mutating func step(after snapshot: XrayStatus?, expired: Bool) -> Step {
+    mutating func step(
+        after snapshot: XrayStatus?, expired: Bool, updatedConfig: String? = nil
+    ) -> Step {
         guard let snapshot, let action else { return .wait }
 
         switch action {
@@ -218,6 +287,10 @@ struct ConnectionControl {
             self.action = .select(id, next)
 
             return .switchTo(id, next)
+        case .tun(_, let enabled):
+            guard snapshot.configID == updatedConfig else { return .stale }
+
+            return snapshot.core == .on && snapshot.tun == (enabled ? .on : .off) ? .done : .wait
         case .select(let id, let name):
             guard snapshot.configID == id else { return .stale }
 

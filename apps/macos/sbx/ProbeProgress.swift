@@ -25,22 +25,12 @@ private enum ProbeEvent: Decodable {
 }
 
 enum PingOrder {
-    case original, fastest, slowest
+    case fastest, slowest
 
-    var label: String {
-        switch self {
-        case .original: return "Ping"
-        case .fastest: return "Ping ↑"
-        case .slowest: return "Ping ↓"
-        }
-    }
+    var label: String { self == .fastest ? "Sort ↓" : "Sort ↑" }
 
-    mutating func cycle() {
-        switch self {
-        case .original: self = .fastest
-        case .fastest: self = .slowest
-        case .slowest: self = .original
-        }
+    mutating func toggle() {
+        self = self == .fastest ? .slowest : .fastest
     }
 }
 
@@ -135,13 +125,17 @@ struct ProbeProgress {
     }
 
     func ordered(_ tunnels: [String], by order: PingOrder) -> [String] {
-        guard canSort, order != .original else { return tunnels }
+        guard canSort else { return tunnels }
 
         // Stable sort preserves subscription order for ties and unmeasured rows.
         return tunnels.sorted { lhs, rhs in
             switch (results[lhs], results[rhs]) {
             case (.latency(let a), .latency(let b)): return order == .fastest ? a < b : a > b
-            case (.latency, _): return true
+            case (.failed, .latency): return order == .slowest
+            case (.latency, .failed): return order == .fastest
+            case (.latency, nil): return true
+            case (.failed, nil): return order == .slowest
+            case (nil, .failed): return order == .fastest
             default: return false
             }
         }

@@ -9,6 +9,14 @@ import tempfile
 from pathlib import Path
 
 INDEX = Path.home() / "Library/Application Support/sbx/tunnels.json"
+JOBS = tuple(
+    Path("/Library/LaunchDaemons") / f"{label}.plist"
+    for label in ("sh.brew.xray", "homebrew.mxcl.xray")
+)
+
+
+def job_path():
+    return next((job for job in JOBS if job.exists()), JOBS[-1])
 
 
 def config_identity(path):
@@ -44,6 +52,10 @@ def save_index(path):
     if config_identity(path) != identity:
         raise ValueError("Configuration changed during setup")
 
+    write_index(index)
+
+
+def write_index(index):
     with tempfile.NamedTemporaryFile(mode="w", dir=INDEX.parent, delete=False) as file:
         json.dump(index, file)
 
@@ -85,7 +97,7 @@ def service_state(result):
         return "unknown", None
 
     if result.returncode:
-        if result.returncode == 113 or 'Could not find service "homebrew.mxcl.xray"' in result.stderr:
+        if result.returncode == 113 or "Could not find service " in result.stderr:
             return "off", None
 
         return "unknown", None
@@ -102,23 +114,38 @@ def service_state(result):
     return "unknown", None
 
 
-def tun_state(core, sockets, server):
+def tun_state(core, pid, sockets):
     if core == "off":
-        return "off"
+        return "off", "Xray is stopped"
+
+    if not pid:
+        return "unknown", "launchd did not report an Xray PID"
 
     if sockets is None or sockets.returncode:
-        return "unknown"
+        return "unknown", "netstat could not read kernel control sockets"
 
-    # Inspect only the launchd service PID. Other VPNs also create utun interfaces.
-    names = sockets.stdout.splitlines()
+    # Unlike lsof, netstat can report kernel control socket owners for root processes.
+    lines = sockets.stdout.splitlines()
 
-    if any(line.startswith("n[ctl com.apple.net.utun_control ") for line in names):
-        return "on"
+    if not any("process:pid" in line and "unit" in line for line in lines):
+        return "unknown", "netstat did not report kernel control socket owners"
 
-    if f"n{server}" in names:
-        return "off"
+    unreported_owner = False
 
-    return "unknown"
+    for line in lines:
+        if line.startswith("kctl ") and line.rstrip().endswith(" com.apple.net.utun_control"):
+            owner = re.match(r"kctl(?:\s+\S+){6}\s+.*?:(\d+)\s", line)
+
+            if owner and owner[1] == pid:
+                return "on", "Xray owns a utun socket"
+
+            if not owner or owner[1] == "0":
+                unreported_owner = True
+
+    if unreported_owner:
+        return "unknown", "netstat did not identify every utun socket owner"
+
+    return "off", "Xray owns no utun socket"
 
 
 def read_balancer(result):
@@ -182,7 +209,7 @@ def select_server(path, server, expected_id, name):
 def status(path, server):
     index = read_index(path)
     core, pid = service_state(
-        query("/bin/launchctl", "print", "system/homebrew.mxcl.xray")
+        query("/bin/launchctl", "print", f"system/{job_path().stem}")
     )
     balancer = read_balancer(
         query("xray", "api", "bi", "--server", server, "-json", "auto")
@@ -191,11 +218,13 @@ def status(path, server):
     if balancer is not None:
         core = "on"
 
-    sockets = query("/usr/sbin/lsof", "-nP", "-a", "-p", pid, "-Fn") if pid else None
+    sockets = query("/usr/sbin/netstat", "-anv", "-p", "kctl") if pid else None
+    tun, reason = tun_state(core, pid, sockets)
 
     return {
         "core": core,
-        "tun": tun_state(core, sockets, server),
+        "tun": tun,
+        "tunReason": reason,
         "tunnels": index["tunnels"] if index else None,
         "configID": config_id(index) if index else None,
         "current": current_server(balancer, index),

@@ -5,13 +5,20 @@ import Foundation
 @MainActor
 final class TerminalSession: ObservableObject {
     private var probe: Process?
+    private let logDirectory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Logs", isDirectory: true)
+    private var lastTUNDetection: String?
     private var refreshID = 0
     @Published private(set) var progress: ProbeProgress?
     @Published private(set) var status = TerminalStatus.checking
     @Published private(set) var control = ConnectionControl()
-    @Published var pingOrder = PingOrder.original
+    @Published var pingOrder = PingOrder.fastest
 
     var busy: Bool { control.action != nil || progress?.phase.active == true }
+
+    var canToggleTUN: Bool {
+        !busy && status.snapshot.map { control.canToggleTUN($0) } == true
+    }
 
     var powerBlocker: String? {
         switch status {
@@ -52,7 +59,6 @@ final class TerminalSession: ObservableObject {
 
         refreshID += 1
         let request = refreshID
-        status = .checking
         let updated = await TerminalStatus.load()
         guard request == refreshID, control.action == nil else { return }
         apply(updated)
@@ -60,12 +66,19 @@ final class TerminalSession: ObservableObject {
 
     private func apply(_ updated: TerminalStatus) {
         if let snapshot = updated.snapshot {
+            let detection = "TUN \(snapshot.tun.label): \(snapshot.tunReason ?? "no diagnostic")"
+
+            if detection != lastTUNDetection {
+                appendLog(detection)
+                lastTUNDetection = detection
+            }
+
             control.observe(snapshot)
 
             if let progress, progress.configID != snapshot.configID || progress.phase == .stale {
                 cancelProbe()
                 self.progress = nil
-                pingOrder = .original
+                pingOrder = .fastest
             }
         }
 
@@ -86,16 +99,47 @@ final class TerminalSession: ObservableObject {
     func togglePower() {
         guard !busy, let snapshot = status.snapshot else { return }
         control.beginPower(snapshot, testing: false)
+        runServiceAction()
+    }
+
+    func toggleTUN() {
+        guard canToggleTUN, let snapshot = status.snapshot else { return }
+        control.beginTUN(snapshot)
+        runServiceAction()
+    }
+
+    private func runServiceAction() {
         guard let action = control.action else { return }
+        appendLog("\(action.operation): requested")
 
         Task {
-            let failure = await TerminalStatus.changePower(action)
-            await verify(failure)
+            let (failure, configID) = await TerminalStatus.changeService(action)
+            await verify(failure, updatedConfig: configID)
         }
     }
 
+    private func finish(_ failure: ConnectionControl.Failure?, snapshot: XrayStatus?) {
+        if let action = control.action {
+            appendLog("\(action.operation): \(failure?.rawValue ?? "verified")")
+        }
+
+        control.finish(failure, snapshot: snapshot)
+    }
+
+    private func appendLog(_ message: String) {
+        try? FileManager.default.createDirectory(
+            at: logDirectory, withIntermediateDirectories: true)
+        let path = logDirectory.appendingPathComponent("sbx.log").path
+        let fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        try? file.write(contentsOf: Data("\(Date.now.ISO8601Format()) \(message)\n".utf8))
+    }
+
     // Only poll during a user action. A successful command is not evidence of a state change.
-    private func verify(_ commandFailure: ConnectionControl.Failure?) async {
+    private func verify(
+        _ commandFailure: ConnectionControl.Failure?, updatedConfig: String? = nil
+    ) async {
         var failure = commandFailure
         let deadline = ContinuousClock.now + .seconds(12)
 
@@ -105,19 +149,20 @@ final class TerminalSession: ObservableObject {
             let snapshot = updated.snapshot
 
             if let failure {
-                control.finish(failure, snapshot: snapshot)
+                finish(failure, snapshot: snapshot)
 
                 return
             }
 
             let expired = ContinuousClock.now >= deadline
 
-            switch control.step(after: snapshot, expired: expired) {
+            switch control.step(after: snapshot, expired: expired, updatedConfig: updatedConfig) {
             case .done:
-                control.finish(nil, snapshot: snapshot)
+                finish(nil, snapshot: snapshot)
             case .stale:
-                control.finish(.stale, snapshot: snapshot)
+                finish(.stale, snapshot: snapshot)
             case .switchTo(let id, let name):
+                appendLog("Start Xray: verified; applying queued selection")
                 if !(await TerminalStatus.select(name, configID: id)) {
                     failure = .selection
                 }
@@ -129,7 +174,7 @@ final class TerminalSession: ObservableObject {
                     continue
                 }
 
-                control.finish(.timeout, snapshot: snapshot)
+                finish(.timeout, snapshot: snapshot)
             }
 
             return

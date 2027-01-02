@@ -40,30 +40,27 @@ struct TerminalPanel: View {
 
     private var screen: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(showingTestOptions ? "TEST OPTIONS" : "sbx")
-
-                if case .ready(let snapshot) = status {
-                    if !showingTestOptions && session.progress?.canSort == true {
-                        Button {
-                            session.pingOrder.cycle()
-                        } label: {
-                            Text(session.pingOrder.label)
-                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .contentShape(Rectangle())
-                                .overlay { RoundedRectangle(cornerRadius: 3).stroke() }
-                        }
-                        .buttonStyle(.plain)
-                        .help("Sort by ping: fastest first, slowest first, then original order")
+            if case .ready(let snapshot) = status {
+                HStack {
+                    if showingTestOptions {
+                        Text("TEST OPTIONS")
+                    } else if snapshot.tunnels?.isEmpty == false {
+                        headerButton(session.pingOrder.label) { session.pingOrder.toggle() }
+                            .disabled(session.progress?.canSort != true)
+                            .help("Sort by ping: ↓ lowest first, ↑ highest first")
                     }
 
                     Spacer()
-                    Text(verbatim: "CORE \(snapshot.core.label)  TUN \(snapshot.tun.tunLabel)")
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .help(snapshot.tun.tunExplanation)
+                    tunControl(snapshot)
+
+                    if !showingTestOptions && snapshot.configID != nil
+                        && snapshot.tunnels?.isEmpty == false
+                    {
+                        headerButton("Test") { showingTestOptions = true }
+                            .disabled(session.busy || session.control.hasError)
+                    }
                 }
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
             }
 
             switch status {
@@ -135,30 +132,46 @@ struct TerminalPanel: View {
                 setupPrompt("Xray service not installed.", button: "Set Up")
             } else if let failure = session.control.failure {
                 Text(failure.rawValue)
-                Spacer()
-                screenButton("Refresh") { Task { await session.refresh(dismissFailure: true) } }
+
+                if session.control.hasError {
+                    Spacer()
+                    screenButton("Refresh") { Task { await session.refresh(dismissFailure: true) } }
+                }
             } else if session.progress?.phase == .stale {
                 Text("Config changed")
                 Spacer()
                 screenButton("Refresh") { Task { await session.refresh() } }
-            } else {
-                if snapshot.core == .unknown && !session.busy {
-                    screenButton("Refresh") { Task { await session.refresh() } }
-                } else if let progress = session.progress {
-                    Text(verbatim: progress.summary)
-                }
-
-                Spacer()
-
-                if !session.busy, snapshot.configID != nil, snapshot.tunnels?.isEmpty == false {
-                    screenButton(session.progress == nil ? "Test" : "Retest") {
-                        showingTestOptions = true
-                    }
-                }
+            } else if (snapshot.core == .unknown || snapshot.tun == .unknown) && !session.busy {
+                screenButton("Refresh") { Task { await session.refresh() } }
             }
         }
         .font(.system(size: 12, design: .monospaced))
-        .frame(minHeight: 28)
+    }
+
+    private func headerButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: title)
+                .underline()
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func tunControl(_ snapshot: XrayStatus) -> some View {
+        let enabled = session.canToggleTUN && !showingTestOptions
+        let action = snapshot.tun == .on ? "Turn TUN off" : "Turn TUN on"
+
+        return Button {
+            session.toggleTUN()
+        } label: {
+            Text(verbatim: "TUN \(snapshot.tun.tunLabel)")
+                .underline(enabled)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(enabled ? action : "TUN \(snapshot.tun.tunLabel)")
+        .help(enabled ? "\(action) (restarts Xray)" : snapshot.tun.tunExplanation)
     }
 
     @ViewBuilder
@@ -206,15 +219,15 @@ struct TerminalPanel: View {
         let snapshot = status.snapshot
         let running = snapshot?.core == .on
         let pending = session.control.action != nil
-        let failed = session.control.failure != nil
+        let failed = session.control.hasError
         let powerLabel = running ? "Stop Xray" : "Start Xray"
         let blocker = showingTestOptions ? "Go back to use Power." : session.powerBlocker
 
         return VStack(spacing: 18) {
+            lamp(.yellow, label: "TUN", lit: snapshot?.tun == .on)
             lamp(
                 .green, label: "CONNECTED",
                 lit: running && snapshot?.current != nil && !pending && !failed)
-            lamp(.yellow, label: "CONNECTING", lit: pending)
             lamp(.red, label: "ERROR", lit: failed)
             Button {
                 session.togglePower()
@@ -413,7 +426,7 @@ private struct CRTScrollView<Content: View>: View {
         GeometryReader { viewport in
             ScrollView(showsIndicators: false) {
                 content()
-                    .padding(.trailing, 10)
+                    .padding(.trailing, 6)
                     .overlay(alignment: .topTrailing) {
                         GeometryReader { content in
                             if content.size.height > viewport.size.height {
@@ -434,6 +447,8 @@ private struct CRTScrollView<Content: View>: View {
 }
 
 private struct TunnelList: View {
+    private enum ScrollTarget { case top }
+
     let tunnels: [String]
     let current: String?
     let next: String?
@@ -442,17 +457,32 @@ private struct TunnelList: View {
     let choose: (String) -> Void
 
     private var selection: String? { next ?? current }
+    private var testing: Bool { progress?.phase.active == true }
 
     var body: some View {
         ScrollViewReader { reader in
             CRTScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id(ScrollTarget.top)
+
+                    if let progress, progress.phase != .complete, progress.phase != .stale {
+                        Text(verbatim: progress.summary)
+                            .font(.system(size: 12, design: .monospaced))
+                            .padding(.bottom, 4)
+                    }
+
                     ForEach(tunnels, id: \.self) { name in
                         row(name).id(name)
                     }
                 }
             }
-            .onAppear { revealSelection(in: reader) }
+            .onAppear {
+                if testing {
+                    reader.scrollTo(ScrollTarget.top, anchor: .top)
+                } else {
+                    revealSelection(in: reader)
+                }
+            }
             .onChange(of: selection) { _ in revealSelection(in: reader) }
             .onChange(of: tunnels) { _ in revealSelection(in: reader) }
         }
@@ -500,7 +530,8 @@ private struct CRTScreen: ViewModifier {
             .font(.system(size: 17, weight: .semibold, design: .monospaced))
             .foregroundStyle(Color(red: 0.48, green: 1, blue: 0.65))
             .shadow(color: .green.opacity(0.65), radius: 5)
-            .padding(26)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 glass.fill(

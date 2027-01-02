@@ -33,25 +33,40 @@ class XrayStatusTest(unittest.TestCase):
         api = CompletedProcess(
             [], 0, json.dumps({"balancer": balancer, "extra": "private"})
         )
-        sockets = CompletedProcess(
-            [], 0, "p42\nn[ctl com.apple.net.utun_control id 4 unit 3]\n"
-        )
+        sockets = self.kernel_sockets("xray:42", ":95")
         with patch.object(
             xray_status, "query", side_effect=[self.running, api, sockets]
         ) as query:
             result = xray_status.status(self.path, self.server)
 
-        self.assertIn("42", query.call_args.args)
+        query.assert_called_with("/usr/sbin/netstat", "-anv", "-p", "kctl")
         self.assertEqual(
             result,
             {
                 "core": "on",
                 "tun": "on",
+                "tunReason": "Xray owns a utun socket",
                 "configID": "1:2:3:4:5",
                 "tunnels": ["Paris", "DE | Köln #2"],
                 "current": {"mode": "manual", "name": "Paris"},
             },
         )
+
+    def kernel_sockets(self, *owners):
+        rows = ["Proto Recv-Q Send-Q rxbytes txbytes rhiwat shiwat process:pid state unit id name"]
+        rows.extend(f"kctl 0 0 0 0 0 0 {owner} 00182 2 5 com.apple.net.utun_control" for owner in owners)
+
+        return CompletedProcess([], 0, "\n".join(rows))
+
+    def test_checks_current_homebrew_job_label(self):
+        api = CompletedProcess([], 0, '{"balancer":{}}')
+        with (
+            patch.object(xray_status.Path, "exists", return_value=True),
+            patch.object(xray_status, "query", side_effect=[self.running, api, self.kernel_sockets()]) as query,
+        ):
+            xray_status.status(self.path, self.server)
+
+        self.assertEqual(query.call_args_list[0].args, ("/bin/launchctl", "print", "system/sh.brew.xray"))
 
     def test_selection_precedence_and_no_fallback_on_api_failure(self):
         index = xray_status.read_index(self.path)
@@ -101,13 +116,15 @@ class XrayStatusTest(unittest.TestCase):
             [], 113, "", 'Could not find service "homebrew.mxcl.xray"'
         )
         denied = CompletedProcess([], 1, "", "Operation not permitted")
-        proxy = CompletedProcess([], 0, "p42\nn127.0.0.1:9091\n")
+        proxy = self.kernel_sockets("another-vpn:4242", ":99")
         for service, sockets, core, tun in (
             (stopped, None, "off", "off"),
             (CompletedProcess([], 113, "", ""), None, "off", "off"),
             (CompletedProcess([], 0, "state = waiting", ""), None, "off", "off"),
             (denied, None, "unknown", "unknown"),
             (self.running, denied, "on", "unknown"),
+            (self.running, CompletedProcess([], 0, "process owners unavailable"), "on", "unknown"),
+            (self.running, self.kernel_sockets(":0"), "on", "unknown"),
             (self.running, proxy, "on", "off"),
         ):
             with (

@@ -3,10 +3,10 @@ import Foundation
 
 func snapshot(
     _ core: XrayStatus.Indicator, id: String? = "A", name: String? = nil,
-    mode: XrayStatus.Current.Mode = .automatic
+    mode: XrayStatus.Current.Mode = .automatic, tun: XrayStatus.Indicator = .unknown
 ) -> XrayStatus {
     XrayStatus(
-        core: core, tun: .unknown, tunnels: ["Paris", "Berlin"], configID: id,
+        core: core, tun: tun, tunnels: ["Paris", "Berlin"], configID: id,
         current: name.map { XrayStatus.Current(name: $0, mode: mode) })
 }
 
@@ -76,8 +76,21 @@ func checkTimeoutAndPartialSuccess() {
     assert(pending == .wait && stopped == .done)
 }
 
+func checkCancellationIsNotAnError() {
+    var control = ConnectionControl()
+    let running = snapshot(.on, name: "Paris", tun: .on)
+    control.beginTUN(running)
+    assert(control.action != nil)
+    control.finish(.cancelled, snapshot: running)
+    assert(control.failure == .cancelled && !control.hasError)
+    control.beginTUN(running)
+    control.finish(.tunRestart, snapshot: running)
+    assert(control.hasError)
+}
+
 checkIndicators()
 checkNextAndSwitch()
 checkStaleAndBusyRequests()
 checkTimeoutAndPartialSuccess()
-print("4 indicator and connection control checks passed")
+checkCancellationIsNotAnError()
+print("5 indicator and connection control checks passed")

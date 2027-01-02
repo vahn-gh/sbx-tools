@@ -78,28 +78,33 @@ func checkInterruptedRun() {
 }
 
 func checkPingOrder() {
-    let names = ["Failed", "Paris", "Rome", "Berlin", "Pending", "Oslo"]
+    let names = ["Failed", "Paris", "Rome", "Rejected", "Berlin", "Pending", "Oslo"]
     var run = ProbeProgress(configID: "test", names: Set(names))
-    run.receive(#"{"event":"start","total":6}"#)
+    run.receive(#"{"event":"start","total":7}"#)
     run.receive(#"{"event":"result","name":"Failed","latency":null}"#)
     run.receive(#"{"event":"result","name":"Paris","latency":120}"#)
     run.receive(#"{"event":"result","name":"Berlin","latency":9}"#)
     run.receive(#"{"event":"result","name":"Rome","latency":9}"#)
+    run.receive(#"{"event":"result","name":"Rejected","latency":null}"#)
     run.receive(#"{"event":"result","name":"Oslo","latency":0}"#)
     assert(run.ordered(names, by: .fastest) == names)
     run.receive(#"{"event":"complete"}"#)
     assert(run.phase == .interrupted)
-    var order = PingOrder.original
-    order.cycle()
+    var order = PingOrder.fastest
+    assert(order.label == "Sort ↓")
     assert(
-        run.ordered(names, by: order) == ["Oslo", "Rome", "Berlin", "Paris", "Failed", "Pending"])
-    order.cycle()
+        run.ordered(names, by: order)
+            == ["Oslo", "Rome", "Berlin", "Paris", "Pending", "Failed", "Rejected"])
+    order.toggle()
+    assert(order.label == "Sort ↑")
     assert(
-        run.ordered(names, by: order) == ["Paris", "Rome", "Berlin", "Oslo", "Failed", "Pending"])
-    order.cycle()
-    assert(run.ordered(names, by: order) == names)
+        run.ordered(names, by: order)
+            == ["Failed", "Rejected", "Paris", "Rome", "Berlin", "Oslo", "Pending"])
+    order.toggle()
+    assert(order == .fastest)
     run.phase = .stale
     assert(!run.canSort)
+    assert(run.ordered(names, by: order) == names)
 }
 
 checkProbeExit()

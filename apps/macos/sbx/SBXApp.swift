@@ -23,7 +23,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let session = TerminalSession()
     private var panel: TerminalWindow?
-    private var outsideClickMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let button = statusItem.button else { return }
@@ -42,7 +41,6 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         if let event = NSApp.currentEvent,
             event.type == .rightMouseDown || event.modifierFlags.contains(.control)
         {
-            panel?.close()
             let menu = NSMenu()
             menu.addItem(withTitle: "Open", action: #selector(openPanel), keyEquivalent: "")
                 .target = self
@@ -59,6 +57,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
     }
 
     @objc private func openPanel() {
+        if let panel {
+            panel.makeKeyAndOrderFront(nil)
+
+            return
+        }
+
         guard let button = statusItem.button, let window = button.window,
             let screen = window.screen
         else { return }
@@ -76,33 +80,18 @@ private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelega
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.level = .popUpMenu
+        panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.contentView = content
         self.panel = panel
         panel.makeKeyAndOrderFront(nil)
-
-        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        ) { [weak panel] _ in
-            panel?.close()
-        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         session.cancelProbe()
     }
 
-    func windowDidResignKey(_ notification: Notification) {
-        panel?.close()
-    }
-
     func windowWillClose(_ notification: Notification) {
         panel = nil
-
-        if let outsideClickMonitor {
-            NSEvent.removeMonitor(outsideClickMonitor)
-            self.outsideClickMonitor = nil
-        }
     }
 }

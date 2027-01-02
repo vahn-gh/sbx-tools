@@ -95,7 +95,7 @@ if (( $# )); then
         --check) exit 0 ;;
         --status) exec "$cli" status --json --core xray ;;
         --select) exec "$cli" use --core xray "--config-id=$2" "--exact=$3" ;;
-        --start|--stop)
+        --start|--stop|--tun-on|--tun-off)
             exec python3 -B "$cli_dir/xray_macos.py" "$1" "$prefix/etc/xray/config.json" "${2:-}"
             ;;
         --probe)
@@ -125,7 +125,8 @@ fi
 
 mkdir -p "$support"
 config="$prefix/etc/xray/config.json"
-if [[ -f "$marker" && -f "$config" && -f /Library/LaunchDaemons/homebrew.mxcl.xray.plist ]]; then
+if [[ -f "$marker" && -f "$config" ]] &&
+    [[ -f /Library/LaunchDaemons/sh.brew.xray.plist || -f /Library/LaunchDaemons/homebrew.mxcl.xray.plist ]]; then
     confirm 'Read the Xray config and refresh the private tunnel list? This may require administrator permission.'
     read_config | python3 -B "$status_script" --index "$config"
     echo 'Tunnel list refreshed. Reopen sbx from the menu bar.'
