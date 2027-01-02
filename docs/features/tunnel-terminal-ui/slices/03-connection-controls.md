@@ -16,10 +16,11 @@ Use the bezel switch to simulate connecting to a selected mock tunnel. Show each
 - [x] Add a physical-style POWER switch and three lamps labeled CONNECTED, CONNECTING, and ERROR to the right bezel in [TerminalPanel.swift](../../../../apps/macos/sbx/TerminalPanel.swift). Animate the switch movement and lamp changes.
 - [x] Show the connection state and separate `CORE` and `TUN` values alongside the demo heading. Keep the counter directly below the heading and let all CRT content scroll together.
 - [x] Drive the switch, lamps, and text from the same simulated state. Switching off immediately cancels any pending connection and returns to Off.
-- [x] [Format and lint](../spec.md#swift-format) changed Swift files, [build the macOS app](../../../../README.md#optional-run-the-macos-menu-bar-app), and set `status: in-review`.
-- [x] Complete code review.
-- [x] Verify success, failure, switching off mid-connection, and retrying with another tunnel. Confirm test progress and scrolling still work.
-- [x] Set `status: implemented`.
+
+## Verification
+
+- Swift formatting and lint checks and the macOS app build completed.
+- Checked simulated success, failure, cancellation, retry with another tunnel, test progress, and scrolling.
 
 ## Behavior
 

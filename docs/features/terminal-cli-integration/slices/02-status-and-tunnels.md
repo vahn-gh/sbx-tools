@@ -17,14 +17,10 @@ Replace “Setup complete” with a read-only view of the configured tunnels, cu
 - [x] Make tunnel names available even while Xray is stopped. Handle root-only configs and older CLI installations through [Setup.command](../../../../apps/macos/sbx/Setup.command) without replacing an existing config or starting a stopped service just to refresh the list.
 - [x] On each [panel open](../../../../apps/macos/sbx/SBXApp.swift), resolve the same CLI as setup and [fetch status asynchronously](../../../../apps/macos/sbx/TerminalStatus.swift) with a timeout. Keep **Set Up** for incomplete installations. Distinguish an unavailable list or incompatible CLI from an empty list and offer a retry or update action.
 - [x] Restore the scrollable green list in [TerminalPanel.swift](../../../../apps/macos/sbx/TerminalPanel.swift), mark the current server, and show `ON`, `OFF`, or `?` for each indicator. Leave the lamps and power button inactive. Update the [app instructions](../../../../README.md#optional-run-the-macos-menu-bar-app).
-- [x] Check shell syntax, strictly lint changed Swift files, and set `status: in-review`.
-- [x] Complete code review.
-- [x] Run isolated unit tests with synthetic inputs for status mapping, selection modes, stale or empty lists, incompatible output, and credential exclusion. Defer panel and CLI integration checks per the [verification rules](../spec.md#review-and-verification).
-- [x] Set `status: implemented`.
 
-## Review notes
+## Verification
 
-- Passed shell and Python syntax checks, project file lint, strict Swift lint, and all six [isolated status tests](../../../../tests/test_xray_status.py).
+- Passed shell and Python syntax checks, project file lint, strict Swift lint, and all six [isolated status tests](../../../../tests/test_xray_status.py). Synthetic cases covered status mapping, selection modes, stale or empty lists, incompatible output, and credential exclusion.
 - No app launch, build, or live proxy checks were performed.
 
 ## Decisions

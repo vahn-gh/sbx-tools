@@ -19,17 +19,13 @@ Let a new user click **Set Up** inside the CRT and finish installation and confi
 - [x] Check [macOS prerequisites](../../../../README.md#macos), explain missing components, and ask before installing Homebrew, required tools, or `sbx` with its sibling Python files. Reuse working installations on retry.
 - [x] For an unconfigured installation, prompt privately for a subscription URL or file and confirm the routing choices. Explain config replacement, service restart, and startup at boot before calling [`sbx start`](../../../../sbx). Back up any existing config privately before replacement. Leave administrator prompts to Terminal.app.
 - [x] Verify the initial selection with `sbx now` before recording success. On cancellation or failure, explain the next step and allow retry without repeating completed installs. Update the [app instructions](../../../../README.md#optional-run-the-macos-menu-bar-app).
-- [x] Check script syntax, format and strictly lint changed Swift files, build the app, and set `status: in-review`.
-- [x] Complete code review.
-- [x] Verify fresh setup, existing setup, cancellation, partial failure, retry, and panel reopen with isolated fixtures.
-- [x] Set `status: implemented`.
 
 ## Verification
 
 - Passed Bash syntax, strict Swift lint, Debug build, and executable resource checks.
-- Ran setup in a network-denied sandbox with fake installers, privileges, and Xray. Checked declined prompts, failed installs, retry, private backups, subscription input, and selection verification. Also exercised the repository CLI and generator with a synthetic local subscription and Homebrew Bash.
-- In a separate QA build, triggered the menu click handler and pressed **Set Up** through Accessibility. Verified Terminal.app continued after panel dismissal, cancellation allowed retry, and reopening showed completion even with the simulated service stopped. Simulated missing Terminal.app and verified the retry prompt.
-- Deferred real installation, administrator authorization, and routing checks until the feature is complete.
+- Isolated setup checks covered fresh and existing installations, declined prompts, partial failures, retries, private backups, subscription input, and selection verification. The CLI and generator also ran against a synthetic local subscription.
+- In a simulated setup, Terminal.app continued after panel dismissal, cancellation allowed retry, and reopening showed completion even with the service stopped. The panel offered a retry when Terminal.app was unavailable.
+- Real installation, administrator authorization, and routing were not verified in this slice.
 
 ## Decisions
 

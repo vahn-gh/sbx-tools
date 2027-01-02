@@ -16,6 +16,8 @@ Build and run a native `sbx` menu bar app from the same repo without touching th
 
 - [x] Add the [Xcode project](../../../../apps/macos/sbx.xcodeproj) and minimal [SwiftUI app](../../../../apps/macos/sbx/SBXApp.swift).
 - [x] Document [how to build and run it locally from Xcode](../../../../README.md#optional-run-the-macos-menu-bar-app) without changing CLI setup.
-- [x] Build the app with `xcodebuild`, placing build output under `.tmp/`.
-- [x] Complete code review.
-- [x] After review, verify that the interlocking gears appear in the menu bar, no Dock icon appears, and Quit removes the menu bar icon.
+
+## Verification
+
+- Built with `xcodebuild`, with build output under `.tmp/`.
+- Confirmed that the gears appear in the menu bar, no Dock icon appears, and **Quit** removes the menu bar icon.

@@ -17,10 +17,11 @@ Let users browse and select mock tunnels in the CRT panel and watch simulated te
 - [x] Show each tunnel’s name and result: pending, latency in milliseconds, or `FAILED`. Clicking a row highlights it as the sole selection. Keep the selection and row order stable as results arrive.
 - [x] Start at `0/N tunnels tested`. Reveal results one at a time, incrementing the counter for successes and failures until it reads `N/N tunnels tested`.
 - [x] For an empty list, show `No tunnels` instead of rows, scrollbar, or progress. Skip the simulation.
-- [x] [Format and lint](../spec.md#swift-format) changed Swift files, [build the macOS app](../../../../README.md#optional-run-the-macos-menu-bar-app), and set `status: in-review`.
-- [x] Complete code review.
-- [ ] Verify scrolling, selection during updates, the count after a failure and at completion, and the empty state using an empty mock list.
-- [x] Set `status: implemented`.
+
+## Verification
+
+- Swift formatting and lint checks and the macOS app build completed.
+- Scrolling, selection during updates, progress after failure and at completion, and the empty mock state were not verified in this slice.
 
 ## Decisions
 

@@ -4,7 +4,7 @@ Status: implemented
 
 ## Goal
 
-Build an interactive prototype of the `sbx` menu bar terminal so we can review its appearance and behavior before connecting it to the CLI.
+Prototype the appearance and interactions of the `sbx` menu bar terminal without a CLI dependency.
 
 ## Behavior
 
@@ -31,7 +31,7 @@ No separate installation is needed. Use the `swift-format` bundled with Xcode.
 
 ## Swift formatting
 
-Before submitting each slice for review, format and lint only the Swift files changed in that slice. Run these commands from the repository root, replacing `<files>` with the file paths:
+Format and lint only the Swift files changed in the slice. Run these commands from the repository root, replacing `<files>` with the file paths:
 
 ```sh
 xcrun swift-format format --in-place <files>

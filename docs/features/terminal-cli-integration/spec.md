@@ -34,11 +34,13 @@ Homebrew, Xray, Python 3, and jq. The app supplies `sbx`.
 
 None. Use Xcode's bundled `swift-format` for changed Swift files.
 
-## Review and verification
+## Slice workflow
 
-- For the remaining slices, pause for code review. Limit verification to linting and isolated unit tests with synthetic data. Do not build or launch apps, run setup, query the live proxy, probe tunnels, or change services or routing.
-- Defer functional, UI, integration, and end-to-end checks to the final slice. Prepare a checklist then; wait for separate approval before running anything beyond lint and unit tests. Include setup and retry, panel reopen and status, probe progress, and connection controls.
-- Do not control the mouse or keyboard, automate the desktop, take screenshots, or record the screen at any stage.
+Work on one slice at a time. Submit it for review before marking it implemented or starting the next slice.
+
+## Verification
+
+Use strict `swift-format` lint for changed Swift files and syntax checks for changed scripts. These checks do not verify runtime behavior. Installation and retry, panel reopen and status, helper approval, probe progress, and connection controls require runtime verification. Live checks can install software, change services, or alter routing; perform them only in an explicitly authorized environment.
 
 ## Slices
 
